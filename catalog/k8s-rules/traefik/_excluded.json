@@ -173,5 +173,50 @@
     "version": "3.6",
     "note": "Kubernetes Gateway API Provider",
     "reason": "the v3.6.19 QPS/Burst note is covered by `rtz-traefik-3.7-gateway-client-qps-burst-increased`, whose introducedIn [\"3.6.19\", \"3.7.3\"] carries this line's patch — one rule per change, filed under 3.7 because a 3.6 row may not name the 3.7 patch the change first ships in (3.7.2 was cancelled, StaticRuleSource refuses a newer-line entry); the other note under this heading (v3.6.0: Gateway API v1.4.0 CRDs) keeps its own rule `rtz-traefik-3.6-gateway-api-requires-spec-v1-4-0-crds` (audit 3 N5, 2026-10-31)"
+  },
+  {
+    "version": "3.7",
+    "note": "Kubernetes CRD and Ingress-NGINX Providers: Secret references in middlewares",
+    "reason": "no behaviour change: \"Traefik reads the value when it builds the middleware, so the behavior of the middleware does not change\"; only Traefik's API, dashboard and support dump show `urn:k8s:secret:` references instead of values — nothing a Kubernetes object or a route depends on (the section is headed v3.7.16 but the code shipped in v3.7.17 — CHANGELOG #14083, `k8s/urnrefs.go` absent at v3.7.16 — and it first reached the KB at the v3.8.0 re-extraction, #730)"
+  },
+  {
+    "version": "2.11",
+    "note": "GODEBUG TLS Settings",
+    "reason": "covered by `rtz-traefik-3.7-go127-godebug-tls-settings-removed`, whose introducedIn [\"2.11.61\", \"3.7.17\"] carries this line's patch and whose remediation states the v2-only difference (no backend cipher-suite option, so an RSA-kex / 3DES-only backend cannot be reached) — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "2.11",
+    "note": "Maximum Number of Request Header Values",
+    "reason": "covered by `rtz-traefik-3.7-request-header-values-capped-500`, whose introducedIn [\"2.11.61\", \"3.7.17\"] carries this line's patch — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "2.11",
+    "note": "BasicAuth Password Length",
+    "reason": "covered by `rtz-traefik-3.7-basicauth-password-1024-byte-limit`, whose introducedIn [\"2.11.62\", \"3.7.18\"] carries this line's patch — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "2.11",
+    "note": "Dot-Segments with Path Parameters",
+    "reason": "covered by `rtz-traefik-3.7-sanitizepath-dot-segments-with-params`, whose introducedIn [\"2.11.62\", \"3.7.18\"] carries this line's patch — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "3.8",
+    "note": "Ingress-NGINX Provider: TLS options",
+    "reason": "covered by `rtz-traefik-3.7-ingress-nginx-default-tls-option-no-longer-applies` and `rtz-traefik-3.7-ingress-nginx-auth-tls-hostless-scope`, whose introducedIn [\"3.7.18\"] reaches every 3.8 target (the same change shipped in 3.7.18 after 3.8.0-rc.1, and 3.8.0 carries it; the loader refuses a newer-line entry in a 3.7 file) — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "3.8",
+    "note": "BasicAuth Password Length",
+    "reason": "covered by `rtz-traefik-3.7-basicauth-password-1024-byte-limit` (introducedIn [\"2.11.62\", \"3.7.18\"]) — one rule per change."
+  },
+  {
+    "version": "3.8",
+    "note": "Dot-Segments with Path Parameters",
+    "reason": "covered by `rtz-traefik-3.7-sanitizepath-dot-segments-with-params` (introducedIn [\"2.11.62\", \"3.7.18\"]) — one rule per change."
+  },
+  {
+    "version": "3.8",
+    "note": "Wildcard Host Matching",
+    "reason": "additive: `**.` is a new prefix and \"The default priority of the existing rules is unchanged\", so no existing route changes; `Host(`*.x`)` keeps matching direct subdomains only. The ACME refusal applies only to routers newly written with `**.`."
   }
 ]
