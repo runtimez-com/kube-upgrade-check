@@ -877,7 +877,7 @@
  {
   "version": "1.23",
   "note": "Account for the HyperPod reserved ENI slot when checking ENI capacity",
-  "reason": "a bug fix upstream shipped, not a change an operator must make (ipamd counts the slot SageMaker HyperPod reserves; HyperPod's IAM prerequisite stays `rtz-aws-vpc-cni-1.23-hyperpod-nodes-need-sagemaker-iam`)"
+  "reason": "a bug fix upstream shipped, not a change an operator must make (ipamd counts the slot SageMaker HyperPod reserves; HyperPod's IAM prerequisite stays `rtz-aws-vpc-cni-1.23-hyperpod-nodes-need-sagemaker-iam`; ENABLE_MULTI_NIC is force-disabled on HyperPod nodes, which SageMaker attaches on network card 0 only)"
  },
  {
   "version": "1.23",

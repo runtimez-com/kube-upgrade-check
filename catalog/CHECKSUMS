@@ -94,8 +94,8 @@ f223df9860d09466421b56271c96c9e3e1a2ba4b35d56cbfb781ed141e6e51bb  k8s-rules/aws-
 051c20ebb85fae1c31d72b10c3e4595b7a14120e2843016ccb67a6f0a518c1bf  k8s-rules/aws-vpc-cni/1.20.json
 62bef3f0a9220c26dd392a4b9587a7ab2a477c685e9cd79e5b2945aba7ce1cde  k8s-rules/aws-vpc-cni/1.21.json
 ea8371be9c120dcb60ccf45671892ecee76053daa17f6a5df6062f0b977b1d9d  k8s-rules/aws-vpc-cni/1.22.json
-ccfb28a6ff7526c7963601410b543b5124b83b83a1eda33b591581f20540ef4d  k8s-rules/aws-vpc-cni/1.23.json
-6221f068ab50aef71e624b9c437fe9a78e0fd7fc59f5d67fbf7cf60759539ae3  k8s-rules/aws-vpc-cni/_excluded.json
+f03a54ce141a74f695ea844100213181010e7036f4a9637d8a08ec4e1dafc205  k8s-rules/aws-vpc-cni/1.23.json
+1e7a247963d7ef776b7ceafe703661ab8db741a65b256f966dfb13a9145e8e0c  k8s-rules/aws-vpc-cni/_excluded.json
 1122e61e2b79ad075667fb1126c8543b9174404a5298ab905732f57edb31fd0f  k8s-rules/cert-manager/1.10.json
 d24771aeedf108ced37d18f725d36b404142b31a59efa311eab9f8e7e1b7ad55  k8s-rules/cert-manager/1.11.json
 99e1d99416b2afb02e87ec413c4113ea99bc1c796f124e108ad5631d469fb4d4  k8s-rules/cert-manager/1.12.json
