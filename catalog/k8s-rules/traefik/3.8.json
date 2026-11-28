@@ -1,0 +1,219 @@
+[
+  {
+    "ruleId": "rtz-traefik-3.8-gateway-api-v1-7-crds-required",
+    "severity": "HIGH",
+    "title": "Gateway API provider requires the v1.7.0 CRDs — on older CRDs it never completes startup",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the installed Gateway API bundle version lives in an annotation on the Gateway API CRDs, and CRD objects are collected as served versions without their metadata"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)providers\\.kubernetesgateway"
+    },
+    "quote": "Starting with `v3.8.0`, the Kubernetes Gateway API provider requires the Gateway API CRDs to be updated to v1.7.0.",
+    "remediation": "Traefik 3.8 watches ListenerSet and TCPRoute through their `v1` versions unconditionally (`gateway/client.go` at v3.8.0) and fails its cache sync when either is not served — so on v1.5/v1.6 CRDs the Kubernetes Gateway provider never starts and no Gateway API route is served (v1.5.x support is dropped, CHANGELOG #13626). Apply the v1.7.0 CRDs (`standard-install.yaml`, or `experimental-install.yaml` for listener filters / TLSRoute experimental fields) BEFORE upgrading Traefik; 3.7 keeps working on them. This supersedes the 3.7.10 advice to install the Experimental channel for TCPRoute: from 3.8 TCPRoute is Standard and read through v1.",
+    "verifyCommand": "kubectl get crd gateways.gateway.networking.k8s.io -o jsonpath='{.metadata.annotations.gateway\\.networking\\.k8s\\.io/bundle-version}{\"\\n\"}' 2>/dev/null; kubectl get crd tcproutes.gateway.networking.k8s.io listenersets.gateway.networking.k8s.io -o custom-columns='CRD:.metadata.name,SERVED:.spec.versions[?(@.served==true)].name' 2>&1 # bundle must be v1.7.0 or later, and both CRDs must exist and serve v1",
+    "introducedIn": [
+      "3.8.0"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-gateway-listenersets-rbac-required",
+    "severity": "HIGH",
+    "title": "Gateway API provider needs listenersets + listenersets/status RBAC",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the ClusterRole grant is not among the collected kinds; the Traefik workloads with the Gateway provider are named as candidates"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)providers\\.kubernetesgateway"
+    },
+    "quote": "Therefore, in the corresponding RBACs (see KubernetesGateway provider RBACs) the `listenersets` and `listenersets/status` rights have been added.",
+    "remediation": "The ListenerSet informer is started for every Gateway provider (`gateway/client.go` at v3.8.0), so a ClusterRole without `list`/`watch` on `listenersets` leaves its cache unsynced and the provider does not start. The Helm chart for 3.8 carries the rule; a hand-maintained or GitOps-pinned ClusterRole must add `listenersets` (get, list, watch) and `listenersets/status` (update) in `gateway.networking.k8s.io` before the upgrade. `clustertrustbundles` (certificates.k8s.io) is also added but optional: without it ClusterTrustBundle references are reported as unsupported kinds.",
+    "verifyCommand": "kubectl get clusterroles -o json | jq -r '.items[] | select(any(.rules[]?; (.resources // []) | index(\"httproutes\"))) | .metadata.name + \"  listenersets=\" + (any(.rules[]?; (.resources // []) | index(\"listenersets\")) | tostring)' # every Traefik Gateway ClusterRole printed needs listenersets=true",
+    "introducedIn": [
+      "3.8.0"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-tcproute-v1alpha2-manifests-rejected",
+    "severity": "HIGH",
+    "title": "Standard v1.7.0 CRDs stop serving TCPRoute v1alpha2 — v1alpha2 manifests are rejected by the apiserver",
+    "detection": {
+      "kind": "CRD_SERVED_VERSION",
+      "objectKind": "tcproutes.gateway.networking.k8s.io",
+      "target": "v1alpha2",
+      "reason": "checked whether the installed TCPRoute CRD still serves v1alpha2 — the Standard v1.7.0 CRD does not (served: false) while older bundles and the v1.7.0 Experimental channel do, so this names the clusters where v1alpha2 manifests are still accepted today and stop being accepted once the Standard v1.7.0 CRDs Traefik 3.8 needs are applied"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)providers\\.kubernetesgateway",
+      "reason": "only matters to a Traefik running the Kubernetes Gateway API provider"
+    },
+    "quote": "The Standard channel CRDs no longer serve the deprecated `v1alpha2` version, so manifests still authored as `gateway.networking.k8s.io/v1alpha2` are rejected by the apiserver and must be updated to `gateway.networking.k8s.io/v1`.",
+    "remediation": "Existing TCPRoute objects are kept and served through v1 once the CRDs are updated, but every manifest in Git or a Helm chart that still says `apiVersion: gateway.networking.k8s.io/v1alpha2` for TCPRoute is rejected at the next apply. Rewrite them to `gateway.networking.k8s.io/v1` before applying the Standard v1.7.0 CRDs. The `experimentalChannel` option is no longer needed for TCPRoute (it now only enables listener filters).",
+    "verifyCommand": "kubectl get crd tcproutes.gateway.networking.k8s.io -o custom-columns='SERVED:.spec.versions[?(@.served==true)].name,STORAGE:.spec.versions[?(@.storage==true)].name' 2>/dev/null; grep -rln 'gateway.networking.k8s.io/v1alpha2' <your-manifests-dir> # manifests printed must move TCPRoute to gateway.networking.k8s.io/v1",
+    "introducedIn": [
+      "3.8.0"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-gateway-listener-default-tls-options-not-applied",
+    "severity": "HIGH",
+    "title": "HTTPS Gateway listeners get their own TLS options — the default TLSOption stops applying, and a host shared with another provider conflicts",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "affected only where a `default` TLSOption exists AND a Traefik Gateway has an HTTPS listener (or a host also served by an IngressRoute / Ingress on the same entry point); rules match one object at a time, so the join cannot be settled — the TLSOptions are named as candidates"
+    },
+    "scope": {
+      "kind": "KIND_PRESENT",
+      "objectKind": "TLSOption"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)providers\\.kubernetesgateway",
+      "reason": "only HTTPS listeners of Traefik's Kubernetes Gateway API provider get the dedicated TLS options"
+    },
+    "quote": "For the same reason, a server name served both by a listener and by a router coming from another provider, on the same entry point, is now served with two different sets of TLS options. Traefik reports this as a conflict, and falls back to the `default` TLS options for that server name, or disables the routers involved when the `core.strictTLSOptions` option is enabled.",
+    "remediation": "From 3.8 the parent router of each HTTPS listener carries TLS options dedicated to that listener, so \"the `default` TLS options is not applied to those listeners anymore\": a minVersion / cipherSuites / clientAuth policy set on the `default` TLSOption no longer covers Gateway HTTPS listeners — move it to the Gateway (listener `tls` / frontend validation) before upgrading. A host served both by a Gateway listener and an IngressRoute / Ingress on the same entry point now conflicts: it falls back to `default`, or with `--core.strictTLSOptions=true` its routers are DISABLED (an outage). Serve each host from one provider.",
+    "verifyCommand": "kubectl get tlsoptions.traefik.io -A -o custom-columns='NS:.metadata.namespace,NAME:.metadata.name,MIN:.spec.minVersion,CLIENTAUTH:.spec.clientAuth.clientAuthType' 2>/dev/null; kubectl get gateways.gateway.networking.k8s.io -A -o json | jq -r '.items[] | .metadata.namespace + \"/\" + .metadata.name + \"  https=\" + ([.spec.listeners[] | select(.protocol == \"HTTPS\") | (.hostname // \"*\")] | join(\",\"))' # a default TLSOption printed no longer applies to the https listeners printed; a hostname also served by an IngressRoute/Ingress conflicts",
+    "introducedIn": [
+      "3.8.0"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-gateway-listener-filters-enforced",
+    "severity": "MEDIUM",
+    "title": "Gateway listeners declaring filters are no longer accepted unless Traefik can apply them",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the Gateway projection carries each listener's name, port, protocol, hostname and allowedRoutes, not `spec.listeners[].filters`; the Traefik workloads with the Gateway provider are named as candidates"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)providers\\.kubernetesgateway"
+    },
+    "quote": "Before `v3.8.0`, the filters of a listener were ignored. As the specification forbids skipping a filter, a listener declaring filters is now not accepted when they cannot be applied: without the `experimentalChannel` option, with an `ExternalAuth` filter, or with an `ExtensionRef` filter referencing an unsupported resource.",
+    "remediation": "A listener that declared filters Traefik used to ignore is NOT accepted from 3.8 when they cannot be applied, and every route attached to it stops being served. Keep `--providers.kubernetesgateway.experimentalChannel=true` and the Experimental CRDs if listeners use filters, use only `ExtensionRef` filters pointing at a Traefik `Middleware`, or remove the filters before upgrading.",
+    "verifyCommand": "kubectl get gateways.gateway.networking.k8s.io -A -o json | jq -r '.items[] | . as $g | .spec.listeners[] | select((.filters // []) | length > 0) | $g.metadata.namespace + \"/\" + $g.metadata.name + \" listener=\" + .name + \" filters=\" + ([.filters[].type] | join(\",\"))' # listeners printed are rejected at 3.8 unless experimentalChannel is on and every filter is an ExtensionRef to a Middleware",
+    "introducedIn": [
+      "3.8.0"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-gateway-labelselector-deprecated",
+    "severity": "LOW",
+    "title": "Gateway provider labelSelector is deprecated for gatewayClass — setting both is an error",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)providers\\.kubernetesgateway\\.labelselector",
+      "reason": "checked in the Traefik workload's container args only (Deployment or DaemonSet) — an option set through a static configuration file or environment variables is not scanned"
+    },
+    "quote": "Starting with `v3.8.0`, the `labelSelector` option of the Kubernetes Gateway API provider is deprecated and will be removed in the next major version. The new `gatewayClass` option replaces it and selects the `GatewayClass` to watch by name. When both options are set Traefik will now raise an error.",
+    "remediation": "`labelSelector` still works in 3.8 (with a deprecation warning). When moving to `--providers.kubernetesgateway.gatewayClass=<name>`, remove `labelSelector` in the same change: with both set the provider fails with \"gatewayClass and labelSelector options are mutually exclusive\" (`gateway/kubernetes.go` at v3.8.0) and serves nothing.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | . as $w | .spec.template.spec.containers[] | (.args // [])[] | select(test(\"(?i)providers\\\\.kubernetesgateway\\\\.(labelselector|gatewayclass)\")) | $w.metadata.namespace + \"/\" + $w.metadata.name + \"  \" + .' # labelselector alone: deprecated; both: the provider errors",
+    "introducedIn": [
+      "3.8.0"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-gateway-listener-isolation-router-names",
+    "severity": "LOW",
+    "title": "Gateway API routers become parent / child routers per listener",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the change is in the routers Traefik generates; it is visible in Traefik's API, not in a Kubernetes object"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)providers\\.kubernetesgateway"
+    },
+    "quote": "This change is internal to the provider: no configuration update is required. However, if you inspect the generated dynamic configuration, for example through the API, you will see these new parent and child routers instead of the previous flat, per-route routers.",
+    "remediation": "Traffic routing is isolated per listener: a request is handled only by the routes of the listener whose hostname matches it best, so a route that used to catch requests for a more specific listener's host stops doing so. Dashboards, alerts and API queries that name the flat per-route routers of the Gateway provider must be updated.",
+    "verifyCommand": "kubectl get gateways.gateway.networking.k8s.io -A -o json | jq -r '.items[] | .metadata.namespace + \"/\" + .metadata.name + \"  listeners=\" + ([.spec.listeners[] | .name + \":\" + (.hostname // \"*\")] | join(\",\"))' # Gateways with overlapping listener hostnames see per-listener isolation at 3.8",
+    "introducedIn": [
+      "3.8.0"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-peercerturi-deprecated",
+    "severity": "LOW",
+    "title": "ServersTransport peerCertURI is deprecated for peerCertSANs",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the ServersTransport projection deliberately omits `peerCertURI`; the ServersTransports are named as candidates"
+    },
+    "scope": {
+      "kind": "KIND_PRESENT",
+      "objectKind": "ServersTransport"
+    },
+    "quote": "Starting with `v3.8.0`, the `peerCertURI` option is deprecated in the `ServersTransport` and `ServersTransportTCP` configurations and will be removed in the next major version. The new `peerCertSANs` option replaces it and supports multiple Subject Alternative Names (SANs) of type `URI` or `DNSName`.",
+    "remediation": "Nothing breaks in 3.8. Plan the move to `peerCertSANs` (after updating the CRDs, see the 3.8 CRD rule) before the next major version removes `peerCertURI`.",
+    "verifyCommand": "kubectl get serverstransports.traefik.io,serverstransporttcps.traefik.io -A -o json 2>/dev/null | jq -r '.items[] | select(.spec.peerCertURI != null or .spec.tls.peerCertURI != null) | .kind + \" \" + .metadata.namespace + \"/\" + .metadata.name' # objects printed use the deprecated peerCertURI",
+    "introducedIn": [
+      "3.8.0"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-crds-must-be-updated-for-new-options",
+    "severity": "MEDIUM",
+    "title": "CRDs must be updated for peerCertSANs, tap, buffering, respondingTimeouts and streamBody",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "which schema revision of the Traefik CRDs is installed is not collected; only served versions are, and these fields are additions within v1alpha1"
+    },
+    "scope": {
+      "kind": "KIND_PRESENT",
+      "objectKind": "IngressRoute"
+    },
+    "quote": "To use the new `peerCertSANs` field on `ServersTransport` and `ServersTransportTCP` resources with the Kubernetes CRD provider, you need to update your CRDs.",
+    "remediation": "Apply `kubernetes-crd-definition-v1.yml` from the v3.8 docs (the Helm chart's CRDs are not upgraded by `helm upgrade`). Until then the apiserver prunes the new fields — `peerCertSANs`, the `tap` middleware, buffering `disableRequestBuffer` / `disableResponseBuffer`, IngressRoute `respondingTimeouts`, TraefikService mirroring `streamBody` — and an object relying on them silently behaves as if they were not set.",
+    "verifyCommand": "kubectl get crd middlewares.traefik.io -o json | jq -r '[.spec.versions[].schema.openAPIV3Schema.properties.spec.properties | has(\"tap\")] | \"tap in Middleware schema: \" + (.|tostring)' # false = the 3.8 CRDs are not applied",
+    "coversNotes": [
+      "Tap Middleware",
+      "Buffering Middleware",
+      "Router Responding Timeouts",
+      "Mirroring Service"
+    ],
+    "introducedIn": [
+      "3.8.0"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-plugin-configmap-urn-resolved",
+    "severity": "LOW",
+    "title": "Plugin config strings urn:k8s:configmap:<name>:<key> are now resolved — a missing ConfigMap drops the Middleware",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the Middleware projection carries its types, never the plugin configuration values; the plugin Middlewares are named as candidates"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Middleware",
+      "target": "types[]",
+      "value": "^plugin$"
+    },
+    "quote": "If the ConfigMap or the key does not exist, or if the reference is malformed, the `Middleware` is left out of the routing configuration.",
+    "remediation": "Only plugin configurations holding literal strings of the form `urn:k8s:configmap:<name>:<key>` are affected: from 3.8 Traefik replaces them with the ConfigMap value, and when the ConfigMap or key is missing the Middleware is dropped — every router using it then fails. Make sure each referenced ConfigMap key exists in the Middleware's namespace before upgrading.",
+    "verifyCommand": "kubectl get middlewares.traefik.io -A -o json | jq -r '.items[] | select(.spec.plugin != null) | select(.spec.plugin | tostring | test(\"urn:k8s:configmap:\")) | .metadata.namespace + \"/\" + .metadata.name' # each Middleware printed needs its referenced ConfigMap keys present",
+    "introducedIn": [
+      "3.8.0"
+    ]
+  }
+]
