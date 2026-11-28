@@ -60,7 +60,7 @@
     },
     "quote": "The Standard channel CRDs no longer serve the deprecated `v1alpha2` version, so manifests still authored as `gateway.networking.k8s.io/v1alpha2` are rejected by the apiserver and must be updated to `gateway.networking.k8s.io/v1`.",
     "remediation": "Existing TCPRoute objects are kept and served through v1 once the CRDs are updated, but every manifest in Git or a Helm chart that still says `apiVersion: gateway.networking.k8s.io/v1alpha2` for TCPRoute is rejected at the next apply. Rewrite them to `gateway.networking.k8s.io/v1` before applying the Standard v1.7.0 CRDs. The `experimentalChannel` option is no longer needed for TCPRoute (it now only enables listener filters).",
-    "verifyCommand": "kubectl get crd tcproutes.gateway.networking.k8s.io -o custom-columns='SERVED:.spec.versions[?(@.served==true)].name,STORAGE:.spec.versions[?(@.storage==true)].name' 2>/dev/null; grep -rln 'gateway.networking.k8s.io/v1alpha2' <your-manifests-dir> # manifests printed must move TCPRoute to gateway.networking.k8s.io/v1",
+    "verifyCommand": "kubectl get crd tcproutes.gateway.networking.k8s.io -o custom-columns='SERVED:.spec.versions[?(@.served==true)].name,STORAGE:.spec.versions[?(@.storage==true)].name' 2>/dev/null; grep -rln 'gateway.networking.k8s.io/v1alpha2' . # run from the manifests repo: files printed must move TCPRoute to gateway.networking.k8s.io/v1",
     "introducedIn": [
       "3.8.0"
     ]
@@ -107,7 +107,7 @@
     },
     "quote": "Before `v3.8.0`, the filters of a listener were ignored. As the specification forbids skipping a filter, a listener declaring filters is now not accepted when they cannot be applied: without the `experimentalChannel` option, with an `ExternalAuth` filter, or with an `ExtensionRef` filter referencing an unsupported resource.",
     "remediation": "A listener that declared filters Traefik used to ignore is NOT accepted from 3.8 when they cannot be applied, and every route attached to it stops being served. Keep `--providers.kubernetesgateway.experimentalChannel=true` and the Experimental CRDs if listeners use filters, use only `ExtensionRef` filters pointing at a Traefik `Middleware`, or remove the filters before upgrading.",
-    "verifyCommand": "kubectl get gateways.gateway.networking.k8s.io -A -o json | jq -r '.items[] | . as $g | .spec.listeners[] | select((.filters // []) | length > 0) | $g.metadata.namespace + \"/\" + $g.metadata.name + \" listener=\" + .name + \" filters=\" + ([.filters[].type] | join(\",\"))' # listeners printed are rejected at 3.8 unless experimentalChannel is on and every filter is an ExtensionRef to a Middleware",
+    "verifyCommand": "kubectl get gateways.gateway.networking.k8s.io -A -o json | jq -r '.items[] | . as $g | .spec.listeners[] | select((.filters // []) | length != 0) | $g.metadata.namespace + \"/\" + $g.metadata.name + \" listener=\" + .name + \" filters=\" + ([.filters[].type] | join(\",\"))' # listeners printed are rejected at 3.8 unless experimentalChannel is on and every filter is an ExtensionRef to a Middleware",
     "introducedIn": [
       "3.8.0"
     ]
