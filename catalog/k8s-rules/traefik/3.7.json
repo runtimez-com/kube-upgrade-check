@@ -170,7 +170,7 @@
       "value": "(?i)providers\\.kubernetesgateway"
     },
     "quote": "Starting with `v3.7.10`, the Kubernetes Gateway API provider supports version v1.6.1 of the specification.",
-    "remediation": "Traefik 3.7 still watches TCPRoute through v1alpha2, which the v1.6.x Standard channel CRDs no longer serve. If you use TCPRoute and move the CRDs to v1.6.1, install the EXPERIMENTAL channel CRDs — otherwise the Kubernetes Gateway provider never completes its startup and no Gateway API resource is served at all, with no error logged. Traefik 3.7 stays compatible with the v1.5.x CRDs, so not upgrading the CRDs is also safe.",
+    "remediation": "Traefik 3.7 still watches TCPRoute through v1alpha2, which the v1.6.x Standard channel CRDs no longer serve. If you use TCPRoute and move the CRDs to v1.6.1, install the EXPERIMENTAL channel CRDs — otherwise the Kubernetes Gateway provider never completes its startup and no Gateway API resource is served at all, with no error logged. Traefik 3.7 stays compatible with the v1.5.x CRDs, so not upgrading the CRDs is also safe while staying on 3.7 — a 3.8 target needs the v1.7.0 CRDs (see `rtz-traefik-3.8-gateway-api-v1-7-crds-required`).",
     "verifyCommand": "kubectl get crd tcproutes.gateway.networking.k8s.io -o jsonpath='{.spec.versions[*].name}{\"\\n\"}' 2>/dev/null # if TCPRoute is in use, v1alpha2 must still be listed (experimental channel); no such CRD means nothing to check",
     "introducedIn": [
       "3.7.10"
@@ -768,7 +768,7 @@
       "reason": "only Traefik's Kubernetes Ingress NGINX provider generates these per-host TLS options"
     },
     "quote": "The settings of the `default` TLS option, such as `minVersion` or `cipherSuites`, thus no longer apply to the Ingress hosts.",
-    "remediation": "If the cluster hardens (or relaxes, for legacy clients) TLS through the `default` TLSOption, that policy stops covering the hosts of Ingresses served by the Ingress-NGINX provider at 3.7.18 / 3.8.0: they get Traefik's per-host option, built from the Ingress's own `nginx.ingress.kubernetes.io/ssl-protocols` / `ssl-ciphers` annotations, like ingress-nginx's server block. Before upgrading, carry the policy onto those Ingresses through the ssl-protocols / ssl-ciphers annotations, then re-check what each host negotiates.",
+    "remediation": "From 3.7.18 each host of an Ingress served by the Ingress-NGINX provider gets its own TLS option, built from Traefik's defaults (`tls.Options{}.SetDefaults()`, `ingress-nginx/build.go` at v3.8.0) — no annotation feeds it (`ssl-ciphers` is listed as unsupported by the provider), so a minVersion / cipherSuites / clientAuth policy on the `default` TLSOption, or on an entrypoint's `http.tls.options`, stops covering those hosts and they negotiate Traefik's defaults. The provider cannot apply a custom policy to its hosts: to keep one, serve those hosts through an IngressRoute or the Kubernetes Ingress provider with `tls.options`, or stay on 3.7.17 or earlier. A host served both by this provider and by an IngressRoute / Ingress on the same entry point now carries two TLS options: Traefik reports the conflict and falls back to `default`, or with `--core.strictTLSOptions=true` DISABLES those routers — common during an ingress-nginx → Traefik migration; serve each host from one provider.",
     "verifyCommand": "kubectl get tlsoptions.traefik.io -A -o json | jq -r '.items[] | select(.metadata.name == \"default\") | .metadata.namespace + \"/default  minVersion=\" + (.spec.minVersion // \"-\") + \" cipherSuites=\" + ((.spec.cipherSuites // []) | length | tostring)'; kubectl get ingress -A -o json | jq -r '.items[] | select((.spec.tls // []) | length != 0) | select((.spec.ingressClassName // .metadata.annotations[\"kubernetes.io/ingress.class\"] // \"\") | test(\"nginx\")) | .metadata.namespace + \"/\" + .metadata.name' # with a default TLSOption printed, the Ingresses printed stop using it at 3.7.18",
     "introducedIn": [
       "3.7.18"
@@ -777,7 +777,7 @@
   {
     "ruleId": "rtz-traefik-3.7-ingress-nginx-auth-tls-hostless-scope",
     "severity": "HIGH",
-    "title": "Ingress-NGINX client-certificate auth: a hostless rule now covers every unmatched TLS request, and an Ingress without rules no longer enables it",
+    "title": "Ingress-NGINX client-certificate auth: a hostless rule now sets the global default TLS option, and an Ingress without rules no longer enables it",
     "detection": {
       "kind": "ANNOTATION_KEY_PRESENT",
       "objectKind": "Ingress",
@@ -792,8 +792,8 @@
       "reason": "only Traefik's Kubernetes Ingress NGINX provider translates this annotation"
     },
     "quote": "An Ingress without rules no longer enables client certificate authentication, as with ingress-nginx.",
-    "remediation": "Two changes at 3.7.18 / 3.8.0. An Ingress carrying `nginx.ingress.kubernetes.io/auth-tls-secret` with NO rules (defaultBackend only) stops requiring client certificates — authentication is silently OFF; give it a rule with a host. An Ingress whose rule has no `host` now applies its client-certificate requirement to every TLS request that matches no other host (the provider's generated `default` TLS option), so clients of other hostless or unmatched routes start being asked for a certificate. Check each Ingress the command prints.",
-    "verifyCommand": "kubectl get ingress -A -o json | jq -r '.items[] | select(.metadata.annotations[\"nginx.ingress.kubernetes.io/auth-tls-secret\"] != null) | .metadata.namespace + \"/\" + .metadata.name + \"  rules=\" + ((.spec.rules // []) | length | tostring) + \" hostless=\" + ([(.spec.rules // [])[] | select((.host // \"\") == \"\")] | length | tostring)' # rules=0: client-cert auth turns OFF at 3.7.18; hostless above 0: it now applies to every unmatched TLS request",
+    "remediation": "Three effects from 3.7.18. (1) An Ingress carrying `nginx.ingress.kubernetes.io/auth-tls-secret` with NO rules (defaultBackend only) — or only rules with a host and no `http.paths`, which the provider skips — stops requiring client certificates: authentication is silently OFF; give it a rule with a host AND http paths. (2) An Ingress whose rule has no `host` makes the provider emit the cluster-wide `default` TLS option with that client-certificate requirement, so every router of ANY provider that relies on `default` (IngressRoute, Ingress without `tls.options`) starts asking clients for a certificate. (3) If a `default` TLSOption is ALSO defined (CRD or file provider), Traefik finds default TLS options in two providers, drops the default and fails every router that depends on it — an outage. Check each Ingress the command prints, and see `rtz-traefik-3.7-ingress-nginx-default-tls-option-no-longer-applies` for the `default` TLSOption side.",
+    "verifyCommand": "kubectl get ingress -A -o json | jq -r '.items[] | select(.metadata.annotations[\"nginx.ingress.kubernetes.io/auth-tls-secret\"] != null) | .metadata.namespace + \"/\" + .metadata.name + \"  rules=\" + ((.spec.rules // []) | length | tostring) + \" hostless=\" + ([(.spec.rules // [])[] | select((.host // \"\") == \"\")] | length | tostring) + \" hostWithoutPaths=\" + ([(.spec.rules // [])[] | select((.host // \"\") != \"\" and .http == null)] | length | tostring)'; kubectl get tlsoptions.traefik.io -A --field-selector metadata.name=default 2>/dev/null # rules=0 or only hostWithoutPaths: client-cert auth turns OFF at 3.7.18; hostless above 0: every default-TLS router asks for a certificate, and with a default TLSOption printed those routers FAIL",
     "introducedIn": [
       "3.7.18"
     ]
@@ -839,6 +839,24 @@
     "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; (.image // \"\") | test(\"traefik\"))) | .metadata.namespace + \"/\" + .metadata.name + \"  \" + ([.spec.template.spec.containers[].args[]? | select(test(\"(?i)sanitizepath\"))] | join(\" \"))' # an empty tail means sanitizePath is on (default) and the change applies",
     "introducedIn": [
       "2.11.62",
+      "3.7.18"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.7-host-matcher-values-validated",
+    "severity": "HIGH",
+    "title": "Host matcher values are validated — a router whose Host() is not a hostname, an IP or a */** prefix fails to build",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "IngressRoute",
+      "target": "routes[].match",
+      "value": "\\bHost\\(\\s*(?:`(?!\\*`)(?!(?:\\*\\*?\\.)?[\\w.:-]+`)[^`]*`|\"(?!\\*\")(?!(?:\\*\\*?\\.)?[\\w.:-]+\")[^\"]*\")",
+      "reason": "checked each IngressRoute route's match for a Host() value outside `^(\\*\\*?\\.)?[[:word:]\\.\\-\\:]+$` that is not the catch-all `*` (the first argument only — a v2-syntax comma list is not split); Ingress hosts are already validated by the apiserver"
+    },
+    "quote": "**[server]** Validate HTTP Host matcher values ([#13571](https://github.com/traefik/traefik/pull/13571) @Milad93R)",
+    "remediation": "From 3.7.18 (and 3.8.0) a `Host` value must match `^(\\*\\*?\\.)?[[:word:]\\.\\-\\:]+$` (`muxer/http/matcher.go` at v3.8.0) or be the catch-all `*`; a wildcard is only the `*.` / `**.` prefix. Before, any ASCII string was accepted. A router with a bracketed IPv6 literal (`[::1]`), a trailing `/`, a `*` inside a label or other punctuation now fails with \"invalid value for Host matcher\" and serves nothing. Rewrite each value the rule names (`::1` without brackets, `HostRegexp` for a pattern) before upgrading. The release notes carry no migration section for this change.",
+    "verifyCommand": "kubectl get ingressroutes.traefik.io -A -o json | jq -r '.items[] | . as $r | .spec.routes[] | .match | select(test(\"Host\\\\(\\\\s*`(?!\\\\*`)(?!(\\\\*\\\\*?\\\\.)?[A-Za-z0-9_.:-]+`)\")) | $r.metadata.namespace + \"/\" + $r.metadata.name + \"  \" + .' # routes printed fail to build at 3.7.18",
+    "introducedIn": [
       "3.7.18"
     ]
   }

@@ -177,7 +177,7 @@
   {
     "version": "3.7",
     "note": "Kubernetes CRD and Ingress-NGINX Providers: Secret references in middlewares",
-    "reason": "no behaviour change: \"Traefik reads the value when it builds the middleware, so the behavior of the middleware does not change\"; only Traefik's API, dashboard and support dump show `urn:k8s:secret:` references instead of values — nothing a Kubernetes object or a route depends on (this v3.7.16 section was written after the v3.7.16 tag and first reached the KB at the v3.8.0 re-extraction, #730)"
+    "reason": "no behaviour change: \"Traefik reads the value when it builds the middleware, so the behavior of the middleware does not change\"; only Traefik's API, dashboard and support dump show `urn:k8s:secret:` references instead of values — nothing a Kubernetes object or a route depends on (the section is headed v3.7.16 but the code shipped in v3.7.17 — CHANGELOG #14083, `k8s/urnrefs.go` absent at v3.7.16 — and it first reached the KB at the v3.8.0 re-extraction, #730)"
   },
   {
     "version": "2.11",
