@@ -31,5 +31,51 @@
   "quote": "Use the `sagemaker:AttachClusterNodeNetworkInterface` API for HyperPod nodes",
   "remediation": "On SageMaker HyperPod nodes v1.23.2 attaches secondary ENIs with sagemaker:AttachClusterNodeNetworkInterface (cc8fe2a0) instead of ec2:AttachNetworkInterface, and needs sts:GetCallerIdentity to build the call. Add both to the CNI role used by HyperPod node groups before upgrading, or those nodes stop growing ENIs.",
   "verifyCommand": "kubectl get nodes -o json | jq -r '.items[] | select(.metadata.labels | tostring | test(\"sagemaker\")) | .metadata.name'  # each node printed carries SageMaker labels and is likely a HyperPod node that needs the SageMaker attach permission"
+ },
+ {
+  "ruleId": "rtz-aws-vpc-cni-1.23-network-policy-agent-v1-5-conntrack-reset",
+  "severity": "HIGH",
+  "title": "v1.23.3 ships Network Policy Agent v1.5.0 — its new eBPF events binary resets conntrack, dropping return traffic of in-flight connections on policed pods",
+  "detection": {
+   "kind": "SPEC_PATH_MATCHES",
+   "objectKind": "DaemonSet",
+   "objectName": "^aws-node$",
+   "target": "containers[].image",
+   "value": "(^|/)aws-network-policy-agent:v?(0\\.\\d+\\.\\d+|1\\.[0-4]\\.\\d+)([^0-9.]|$)",
+   "reason": "read from the image TAG of the aws-node DaemonSet's aws-eks-nodeagent container: an agent below v1.5.0 crosses the events-binary change on this upgrade — a digest-pinned image (@sha256:…) or a mirrored tag without the version is not resolved and reads clean"
+  },
+  "gate": {
+   "kind": "SPEC_PATH_MATCHES",
+   "objectKind": "DaemonSet",
+   "objectName": "^aws-node$",
+   "target": "containers[].args[]",
+   "value": "^--enable-network-policy(=(?i:true))?$",
+   "reason": "only nodes enforcing NetworkPolicy run the agent's policy eBPF programs (VpcCniDocs.enableNetworkPolicy reads the same arg; default false)"
+  },
+  "quote": "Bump the Network Policy Agent to `v1.5.0` ([#3954](https://github.com/aws/amazon-vpc-cni-k8s/pull/3954), [#3966](https://github.com/aws/amazon-vpc-cni-k8s/pull/3966), @Issacwww)",
+  "remediation": "The v1.23.3 manifest / chart / EKS add-on moves aws-eks-nodeagent from Network Policy Agent v1.4.3 to v1.5.0, and the agent's own v1.5.0 release notes warn: \"This release changes the Network Policy Agent `events` eBPF binary. When the agent starts with a changed `events` binary, it reinstalls the node's global eBPF maps, including the conntrack map, with default (empty) state. Connection-tracking entries for connections opened before the upgrade are lost. Return traffic for those in-flight connections can be dropped on pods with network policies applied, unless policy explicitly allows that return traffic. New connections are not affected.\" It applies to any upgrade path that crosses v1.5.0, skipped versions included. Upgrade in a maintenance window or roll nodes gradually, and make sure long-lived clients (databases, gRPC streams, message brokers) reconnect on a dropped connection.",
+  "verifyCommand": "kubectl -n kube-system get ds aws-node -o json | jq -r '.spec.template.spec.containers[] | select(.name == \"aws-eks-nodeagent\") | .image + \"  \" + ((.args // []) | map(select(startswith(\"--enable-network-policy\"))) | join(\" \"))'; kubectl get networkpolicy -A --no-headers 2>/dev/null | wc -l # an agent below v1.5.0 with --enable-network-policy=true and NetworkPolicies present drops in-flight return traffic at the upgrade",
+  "introducedIn": [
+   "1.23.3"
+  ]
+ },
+ {
+  "ruleId": "rtz-aws-vpc-cni-1.23-statefulset-pod-veth-collision",
+  "severity": "MEDIUM",
+  "title": "v1.23.3 known issue: a recreated pod that reuses its name (StatefulSet) can fail sandbox setup on a busy node",
+  "detection": {
+   "kind": "NOT_DETECTABLE",
+   "reason": "whether a node still holds the old pod's host veth depends on node churn and kernel garbage collection at the moment the pod is recreated, which no inventory carries; the StatefulSets — whose pods always reuse their names — are named as candidates"
+  },
+  "scope": {
+   "kind": "KIND_PRESENT",
+   "objectKind": "StatefulSet"
+  },
+  "quote": "Validate host-veth ownership before reclaiming the name in routed-eni ([#3924](https://github.com/aws/amazon-vpc-cni-k8s/pull/3924), @haouc)",
+  "remediation": "The v1.23.3 GitHub release carries a vendor warning: \"We are investigating an issue with StatefulSet pods in this version of the VPC CNI\" (aws/amazon-vpc-cni-k8s#3990, open on 2026-11-28; fix in PR #3991, in no release yet). The host veth name is a hash of the pod name, so a pod recreated under the same name — every StatefulSet pod, and a standalone pod deleted and created again — can meet its predecessor's veth that the kernel has not yet cleaned up on a busy node, and #3924's new ownership check refuses it: `FailedCreatePodSandBox … hostVeth … already exists and its peer is not in netns …, refusing to delete it`. Maintainers reproduced it for pods created before the upgrade and replaced on a high-churn node, clearing after one or two kubelet retries. Clusters whose StatefulSets cannot absorb a delayed restart can stay on v1.23.2 until the fix ships; otherwise watch for the event after the upgrade.",
+  "verifyCommand": "kubectl get statefulsets -A --no-headers 2>/dev/null | wc -l; kubectl get events -A --field-selector reason=FailedCreatePodSandBox -o json | jq -r '.items[] | select(.message | test(\"hostVeth .* already exists\")) | .involvedObject.namespace + \"/\" + .involvedObject.name + \"  \" + .lastTimestamp' # after the upgrade: pods printed hit the v1.23.3 veth collision (aws/amazon-vpc-cni-k8s#3990)",
+  "introducedIn": [
+   "1.23.3"
+  ]
  }
 ]
