@@ -863,5 +863,45 @@
   "version": "1.23",
   "note": "Fail open when the DescribeSubnets call for ENI subnet discovery fails",
   "reason": "a bug fix upstream shipped, not a change an operator must make"
+ },
+ {
+  "version": "1.23",
+  "note": "Validate the ENI IPv4 inventory against EC2 to drop stale IMDS entries",
+  "reason": "a bug fix upstream shipped, not a change an operator must make (stale IMDS secondary IPs are dropped from the datastore; no manifest, env or API surface)"
+ },
+ {
+  "version": "1.23",
+  "note": "Preserve unrelated packet marks in the native nftables connmark restore",
+  "reason": "a bug fix upstream shipped, not a change an operator must make (the connmark restore now leaves marks it does not own; no setting changes)"
+ },
+ {
+  "version": "1.23",
+  "note": "Account for the HyperPod reserved ENI slot when checking ENI capacity",
+  "reason": "a bug fix upstream shipped, not a change an operator must make (ipamd counts the slot SageMaker HyperPod reserves; HyperPod's IAM prerequisite stays `rtz-aws-vpc-cni-1.23-hyperpod-nodes-need-sagemaker-iam`; ENABLE_MULTI_NIC is force-disabled on HyperPod nodes, which SageMaker attaches on network card 0 only)"
+ },
+ {
+  "version": "1.23",
+  "note": "Avoid building the ipamd-default logger in CNI plugins at init()",
+  "reason": "a bug fix upstream shipped, not a change an operator must make (logger construction order inside the CNI binaries)"
+ },
+ {
+  "version": "1.23",
+  "note": "Add trn3.48xlarge to the manual VPC IP limits",
+  "reason": "instance-limit table refresh: new instance types get correct max-pods / IP limits, nothing an existing install configures"
+ },
+ {
+  "version": "1.23",
+  "note": "Replace kubectl node-shell with exec into a host-exec DaemonSet in tests",
+  "reason": "upstream test suite change; ships nothing to a cluster"
+ },
+ {
+  "version": "1.23",
+  "note": "Wait 30s before sending traffic to Security Groups for Pods pods in tests",
+  "reason": "upstream test suite change; ships nothing to a cluster"
+ },
+ {
+  "version": "1.23",
+  "note": "Fix the traffic tester IPv6 metric URL",
+  "reason": "upstream test suite change; ships nothing to a cluster"
  }
 ]
