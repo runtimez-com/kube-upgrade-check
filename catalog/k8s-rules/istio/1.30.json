@@ -91,15 +91,12 @@
     "severity": "HIGH",
     "title": "istiod 1.30 ignores a TLSRoute CRD below Gateway API bundle v1.5.0 — TLS passthrough routes stop being programmed",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the bundle version is an annotation VALUE on the CRD and rules compare keys, not values; the hint names the TLSRoute CRD and the command prints its bundle version"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "CustomResourceDefinition",
-      "target": "group",
-      "value": "^gateway\\.networking\\.k8s\\.io$",
-      "objectName": "^tlsroutes\\.gateway\\.networking\\.k8s\\.io$"
+      "objectName": "^tlsroutes\\.gateway\\.networking\\.k8s\\.io$",
+      "target": "bundleVersion",
+      "value": "^v?(0\\.|1\\.[0-4]\\.)",
+      "reason": "reads the CRD's gateway.networking.k8s.io/bundle-version annotation value (agent bundleVersion, gatewayApiAnnotationsRead); a bundle below v1.5.0 is named. A CRD with no bundle-version annotation — which istiod also ignores — reads not-detectable here; the readiness check rtz-istio-gateway-api-crd-ignored names it"
     },
     "quote": "Gateway listeners with `protocol: TLS` (used for TLS passthrough via `TLSRoute`) are now accepted without requiring `PILOT_ENABLE_ALPHA_GATEWAY_API=true`, since TLSRoute graduated to GA in Gateway API v1.5.0.",
     "remediation": "istiod 1.30 watches TLSRoute at `v1` and drops a `tlsroutes.gateway.networking.k8s.io` CRD whose `gateway.networking.k8s.io/bundle-version` annotation is below v1.5.0: no TLSRoute is read, the Gateway reports `attachedRoutes: 0` and passthrough traffic fails with no error in the route's status. The opposite gate holds before the upgrade: 1.27.9, 1.28.6 and 1.29.2 onwards ignore a TLSRoute CRD above bundle v1.4.0. Upgrade the TLSRoute CRD to bundle v1.5.x in the same change window as istiod and expect TLSRoutes to be unserved by whichever control plane does not match it while both run. From 1.30.1, `istioctl analyze` reports a stale CRD as IST0176.",
@@ -236,14 +233,11 @@
     "severity": "LOW",
     "title": "A ServiceEntry with a CIDR address now takes effect for ambient pods — the whole entry, not only the range",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "ServiceEntry addresses are not collected; the NONE and STATIC resolution ServiceEntries (the ones a CIDR address is valid on) are the population"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "ServiceEntry",
-      "target": "resolution",
-      "value": "^(NONE|STATIC)$"
+      "target": "addressCidrCount",
+      "value": "^[1-9]",
+      "reason": "the agent (projection 7) counts spec.addresses that are multi-IP ranges (a prefix other than /32 or /128) — never the addresses"
     },
     "gate": {
       "kind": "IMAGE_REPOSITORY_PRESENT",

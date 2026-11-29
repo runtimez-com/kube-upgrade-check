@@ -320,3 +320,24 @@ func TestTheAppLabelsCheckReadsLabels(t *testing.T) {
 		t.Errorf("agreeing or single labels must clear: %+v", byRule(f, "labels"))
 	}
 }
+
+func TestTheCacertsCheckNamesAPartialBundleInEitherLayout(t *testing.T) {
+	cases := []struct {
+		keys []any
+		want string
+	}{
+		{[]any{"ca-key.pem", "ca-cert.pem", "root-cert.pem"}, "missing cert-chain.pem"},
+		{[]any{"tls.crt", "tls.key"}, "missing ca.crt"},
+		{[]any{"ca-key.pem", "ca-cert.pem", "root-cert.pem", "cert-chain.pem"}, ""},
+		{[]any{"README"}, ""},
+	}
+	for _, c := range cases {
+		got := istioCacertsIncomplete(map[string]any{"keys": c.keys})
+		if (c.want == "" && len(got) != 0) || (c.want != "" && (len(got) != 1 || got[0] != c.want)) {
+			t.Errorf("%v: got %v, want %q", c.keys, got, c.want)
+		}
+	}
+	if istioCacertsIncomplete(map[string]any{}) != nil {
+		t.Error("no keys projected: not judged")
+	}
+}

@@ -16,14 +16,12 @@
     "severity": "MEDIUM",
     "title": "Istio CRDs are now Helm-templated — CRDs installed before 1.24 need a one-time relabel before `helm upgrade istio-base` will manage them",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the projection carries each CRD's labels but the check is for a MISSING Helm ownership label, which the vocabulary cannot express"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "CustomResourceDefinition",
-      "target": "group",
-      "value": "\\.istio\\.io$"
+      "objectName": "\\.istio\\.io$",
+      "target": "helmOwnership",
+      "value": "^false$",
+      "reason": "the agent (projection 7) reports whether each Istio CRD carries app.kubernetes.io/managed-by=Helm and both meta.helm.sh release annotations; installs that keep applying crd-all.gen.yaml by hand are named too and need no action"
     },
     "quote": "you can begin safely upgrading Istio CRDs with `helm upgrade istio-base` from this and all subsequent releases after running the below kubectl commands as a one-time migration",
     "remediation": "Before the first `helm upgrade istio-base` at 1.24, run the note's three one-time commands so every Istio CRD carries `app.kubernetes.io/managed-by=Helm` and the `meta.helm.sh/release-name` / `release-namespace` annotations of your base release; without them Helm refuses to adopt the CRDs. Installs that keep applying `crd-all.gen.yaml` by hand can continue to do so.",
@@ -50,16 +48,15 @@
     "severity": "HIGH",
     "title": "Telemetry CEL expressions must use the standard Envoy attributes — `filter_state[\"wasm.downstream_peer\"]` and bare `node` no longer resolve",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "CEL expressions are values inside Telemetry overrides; the projection keeps which sections a Telemetry resource configures, not the expressions"
-    },
-    "scope": {
-      "kind": "KIND_PRESENT",
-      "objectKind": "Telemetry"
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Telemetry",
+      "target": "celPeerAttrRefs",
+      "value": "^[1-9]",
+      "reason": "the agent (projection 7) counts the CEL expressions in metrics tagOverrides and accessLogging filters that still use filter_state[\"wasm.<x>_peer\"], an unqualified istio_responseClass or bare node.*; the expressions themselves are never collected"
     },
     "quote": "CEL expressions in the telemetry API must use the standard Envoy attributes instead of the custom Wasm extended attributes.",
     "remediation": "Rewrite `tagOverrides` / access-log expressions in Telemetry resources: `filter_state[\"wasm.downstream_peer\"]` → `filter_state.downstream_peer`, `filter_state[\"wasm.upstream_peer\"]` → `filter_state.upstream_peer`, `node` → `xds.node`, and fully qualify Wasm attributes (`filter_state[\"wasm.istio_responseClass\"]`). Use `has(...) ? ... : ...` while old and new proxies coexist.",
-    "verifyCommand": "kubectl get telemetries.telemetry.istio.io -A -o json | jq -r '.items[] | select(tojson | test(\"wasm\\\\.(downstream|upstream)_peer|istio_responseClass|[^a-z_.]node\\\\.\")) | .metadata.namespace + \"/\" + .metadata.name'  # a printed Telemetry uses a pre-1.24 attribute name in a CEL expression"
+    "verifyCommand": "kubectl get telemetries.telemetry.istio.io -A -o json | jq -r '.items[] | select(tojson | test(\"wasm\\\\.(downstream|upstream)_peer|[^.]istio_responseClass|[^a-z_.]node\\\\.\")) | .metadata.namespace + \"/\" + .metadata.name'  # a printed Telemetry uses a pre-1.24 attribute name in a CEL expression"
   },
   {
     "ruleId": "rtz-istio-1.24-dead-helm-values-removed",

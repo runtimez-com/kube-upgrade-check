@@ -124,13 +124,11 @@
     "severity": "HIGH",
     "title": "`ambient.istio.io/redirection: disabled` no longer opts a pod out of ambient capture — use the `istio.io/dataplane-mode=none` label",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the annotation is also the CNI's own status marker (`enabled`) on every enrolled pod; the projection keeps annotation keys, so the value `disabled` cannot be told apart"
-    },
-    "scope": {
       "kind": "ANNOTATION_KEY_PRESENT",
       "objectKind": "Pod",
-      "target": "ambient.istio.io/redirection"
+      "target": "ambient.istio.io/redirection",
+      "value": "^disabled$",
+      "reason": "the annotation VALUE is read (pod annotations ship in full); the CNI's own status marker `enabled` is not named. Only running pods are scanned, so a workload template not yet rolled out is not"
     },
     "quote": "**Removed** the ability to opt-out pods from ambient capture using the `ambient.istio.io/redirection=disabled` annotation, as that is a status annotation reserved for the CNI.",
     "remediation": "Pods in ambient namespaces that carry `ambient.istio.io/redirection: disabled` are enrolled at 1.22 (the annotation is now a CNI status field). Add the label `istio.io/dataplane-mode: none` to every such pod template before upgrading istio-cni.",

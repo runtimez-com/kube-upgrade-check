@@ -178,6 +178,46 @@ func anyContains(items []string, sub string) bool {
 var codedChecks = map[string]func(spec map[string]any, labels map[string]string) []string{
 	"karpenter-kubelet-fields-unsupported": onSpec(karpenterKubeletUnsupported),
 	"istio-app-labels-differ":              istioAppLabelsDiffer,
+	"istio-cacerts-incomplete":             onSpec(istioCacertsIncomplete),
+}
+
+// istioCacertsIncomplete: istiod 1.26.1 / 1.27 refuses to start on a partial plug-in CA bundle in
+// the cacerts Secret. The kubernetes.io/tls layout (tls.crt present) needs tls.key and ca.crt; istiod's
+// own needs all four *.pem once any is present; none of them is no bundle (self-signed CA, clean).
+// Reads key NAMES only. Mirrors CodedChecks.cacertsIncomplete.
+func istioCacertsIncomplete(spec map[string]any) []string {
+	raw, ok := spec["keys"].([]any)
+	if !ok {
+		return nil
+	}
+	keys := map[string]bool{}
+	for _, k := range raw {
+		if s, ok := k.(string); ok {
+			keys[s] = true
+		}
+	}
+	required := []string{"ca-cert.pem", "ca-key.pem", "root-cert.pem", "cert-chain.pem"}
+	if keys["tls.crt"] {
+		required = []string{"tls.crt", "tls.key", "ca.crt"}
+	} else {
+		any := false
+		for _, f := range required {
+			any = any || keys[f]
+		}
+		if !any {
+			return []string{}
+		}
+	}
+	var missing []string
+	for _, f := range required {
+		if !keys[f] {
+			missing = append(missing, f)
+		}
+	}
+	if len(missing) == 0 {
+		return []string{}
+	}
+	return []string{"missing " + strings.Join(missing, ", ")}
 }
 
 // onSpec adapts a check that reads only the projected spec.

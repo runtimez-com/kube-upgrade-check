@@ -137,12 +137,11 @@
     "severity": "LOW",
     "title": "IP auto-allocation v2 is on by default — ServiceEntries without `spec.addresses` gain `status.addresses`",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "applies to ServiceEntries lacking spec.addresses, an absence the projection cannot list; the entries are the visible population"
-    },
-    "scope": {
-      "kind": "KIND_PRESENT",
-      "objectKind": "ServiceEntry"
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "ServiceEntry",
+      "target": "addressCount",
+      "value": "^0$",
+      "reason": "the agent (projection 7) counts spec.addresses; every ServiceEntry with none is named — each gains status.addresses from 1.25"
     },
     "quote": "`ServiceEntry` objects without `spec.address` set will now see a new field, `status.addresses`, automatically set. Note these will not be used unless proxies are configured to do DNS proxying, which remains off-by-default.",
     "remediation": "No action for most meshes. Controllers or GitOps diffs that own ServiceEntry status must tolerate the new `status.addresses`; meshes with DNS proxying on should confirm the allocated addresses do not collide with the legacy `ISTIO_META_DNS_AUTO_ALLOCATE` range, or set `PILOT_ENABLE_IP_AUTOALLOCATE=false` on istiod.",
