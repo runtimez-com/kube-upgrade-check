@@ -4,15 +4,12 @@
     "severity": "HIGH",
     "title": "An incomplete `cacerts` plug-in CA bundle now stops istiod from starting instead of silently using the self-signed CA",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the agent ships a Secret's key NAMES, but a rule cannot express 'a key is MISSING from the set'; the hint names the plug-in CA Secret so the four keys can be checked"
-    },
-    "scope": {
-      "kind": "SPEC_PATH_MATCHES",
+      "kind": "CODED_CHECK",
       "objectKind": "Secret",
-      "target": "keys[]",
-      "value": "^ca-key\\.pem$",
-      "objectName": "^cacerts$"
+      "namespace": "istio-system",
+      "objectName": "^cacerts$",
+      "target": "istio-cacerts-incomplete",
+      "reason": "reads the cacerts Secret's key NAMES: istiod's layout needs ca-cert.pem, ca-key.pem, root-cert.pem and cert-chain.pem once any is present, the kubernetes.io/tls layout tls.crt, tls.key and ca.crt; a mesh with no cacerts Secret uses the self-signed CA and is not affected"
     },
     "quote": "With this fix, `istiod` will now validate the entire CA bundle and return an explicit error if any required file is missing, rather than falling back silently.",
     "remediation": "istiod 1.27.0 (and 1.26.1 onwards) requires all four files in the `cacerts` Secret (`ca-cert.pem`, `ca-key.pem`, `root-cert.pem`, `cert-chain.pem`) and exits with `failed to create an istiod CA: incomplete signing CA bundle detected` when one is missing — previously only `ca-key.pem` was checked and the rest silently fell back to the self-signed CA. Before upgrading, confirm the Secret carries all four keys; if the mesh has in fact been running on the self-signed CA, either complete the bundle (workloads re-certify on rotation) or delete the partial Secret to keep the self-signed CA deliberately.",
@@ -45,15 +42,12 @@
     "severity": "HIGH",
     "title": "The Lightstep and OpenCensus telemetry providers are removed",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "extension providers live inside the istio ConfigMap's mesh YAML, whose keys the projection keeps and whose contents it does not"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "ConfigMap",
-      "target": "keys[]",
-      "value": "^mesh$",
-      "objectName": "^istio(-[a-z0-9-]+)?$"
+      "objectName": "^istio(-[a-z0-9-]+)?$",
+      "target": "istioMesh.providerKinds[]",
+      "value": "^(lightstep|opencensus|openCensusAgent)$",
+      "reason": "the agent (0.4.179) lists every provider kind the mesh configures — extension providers and the defaultConfig.tracing tracer; a lightstep or opencensus one stops working at 1.27"
     },
     "quote": "The telemetry providers Lightstep and Opencensus are removed in v1.27. Please use the OpenTelemetry provider instead.",
     "remediation": "At 1.27 a `lightstep` extension provider silently produces no tracer any more (the config is still accepted, istiod only logs a warning), so tracing through it stops; `opencensus` providers have been inert since 1.23. Replace them with an `opentelemetry` provider (Lightstep/ServiceNow accepts OTLP) and repoint Telemetry resources before upgrading istiod.",

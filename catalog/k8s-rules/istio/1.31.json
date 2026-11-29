@@ -27,15 +27,12 @@
     "severity": "HIGH",
     "title": "istiod 1.31 ignores a TCPRoute CRD below Gateway API bundle v1.6.0 — TCPRoutes stop being programmed",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the bundle version is an annotation VALUE on the CRD and rules compare keys, not values; the hint names the TCPRoute CRD and the command prints its bundle version"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "CustomResourceDefinition",
-      "target": "group",
-      "value": "^gateway\\.networking\\.k8s\\.io$",
-      "objectName": "^tcproutes\\.gateway\\.networking\\.k8s\\.io$"
+      "objectName": "^tcproutes\\.gateway\\.networking\\.k8s\\.io$",
+      "target": "bundleVersion",
+      "value": "^v?(0\\.|1\\.[0-5]\\.)",
+      "reason": "reads the CRD's gateway.networking.k8s.io/bundle-version annotation value (agent bundleVersion, gatewayApiAnnotationsRead); a bundle below v1.6.0 is named. A CRD with no bundle-version annotation — which istiod also ignores — reads not-detectable here; the readiness check rtz-istio-gateway-api-crd-ignored names it"
     },
     "quote": "Resources backed by such CRDs are silently filtered by istiod, which previously made TLS passthrough breakage after upgrading to Istio 1.30 with stale Gateway API CRDs hard to discover.",
     "remediation": "istiod 1.31 watches TCPRoute at `v1` and drops a `tcproutes.gateway.networking.k8s.io` CRD whose `gateway.networking.k8s.io/bundle-version` annotation is below v1.6.0: no TCPRoute is read, the Gateway reports `attachedRoutes: 0` for its TCP listeners and that traffic fails with no error in the route's status. Upgrade the TCPRoute CRD to at least bundle v1.6.0 before upgrading istiod; `istioctl analyze` reports a stale CRD as IST0176. (The other gated CRDs are not new at 1.31: GRPCRoute v1.1.0 and BackendTLSPolicy v1.4.0 already applied, and TLSRoute v1.5.0 is the 1.30 rule.)",
@@ -141,14 +138,11 @@
     "severity": "LOW",
     "title": "istiod no longer fetches a RequestAuthentication jwksUri from link-local or cloud metadata addresses",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "RequestAuthentication objects are not collected; istiod is the subject"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "Deployment",
-      "target": "containers[].image",
-      "value": "(^|/)(istio|istio-release|registry\\.istio\\.io/release)/pilot([:@]|$)"
+      "objectKind": "RequestAuthentication",
+      "target": "jwksMetadataHostCount",
+      "value": "^[1-9]",
+      "reason": "the agent (projection 7) counts jwtRules[].jwksUri hosts that are a literal link-local or cloud-metadata address (169.254.0.0/16, fe80::/10, fd00:ec2::/32, 100.100.100.200) or metadata.google.internal; a host name that only resolves to one, and a jwks_uri found through OIDC discovery, are not counted"
     },
     "quote": "istiod now blocks link-local and known cloud metadata addresses (such as `169.254.169.254`) at the dial level by default and rejects fetched responses that are not a valid JWKS.",
     "remediation": "A jwksUri that resolves to a link-local or cloud metadata address (169.254.0.0/16, for example) stops yielding keys after the upgrade, and requests carrying a JWT for that issuer fail validation. Serve the JWKS from another address, or inline the keys with `jwks`. A response that is not a JWKS document is now rejected at fetch time; it could not validate tokens before either.",
@@ -278,14 +272,16 @@
     "severity": "MEDIUM",
     "title": "ztunnel sizes its worker threads from its CPU limit or the node's cores instead of a flat 2",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "ZTUNNEL_WORKER_THREADS and the proxy concurrency are not read together with the CPU limit; the ztunnel DaemonSet is the subject"
-    },
-    "scope": {
-      "kind": "SPEC_PATH_MATCHES",
+      "kind": "CODED_CHECK",
       "objectKind": "DaemonSet",
-      "target": "containers[].image",
-      "value": "(^|/)(istio|istio-release|registry\\.istio\\.io/release)/ztunnel([:@]|$)"
+      "target": "istio-ztunnel-single-worker",
+      "reason": "reads the ztunnel container's resources.limits.cpu and env NAMES: a limit of one core or less without ZTUNNEL_WORKER_THREADS drops to one worker thread; a proxy concurrency set through ProxyConfig is not read, so such a ztunnel is named although it keeps its threads"
+    },
+    "gate": {
+      "kind": "IMAGE_REPOSITORY_PRESENT",
+      "objectKind": "DaemonSet",
+      "target": "/ztunnel",
+      "reason": "only an ambient (ztunnel) data plane is affected"
     },
     "quote": "ZTUNNEL_RESOURCE_CPU_LIMIT (set by the chart only when resources.limits.cpu is configured) is used directly as the worker-thread count.",
     "coversNotes": [
@@ -299,15 +295,12 @@
     "severity": "LOW",
     "title": "OpenTelemetry tracing exports only the requests the proxy decided to sample (Envoy 1.39)",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "each proxy's sampling percentage and which Telemetry or mesh default selects the OpenTelemetry provider are not joined; the mesh ConfigMaps (istio, istio-<revision>) that define an opentelemetry extension provider are the population — a mesh whose tracing uses zipkin, datadog or another tracer is not affected"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "ConfigMap",
       "objectName": "^istio(-[a-z0-9-]+)?$",
       "target": "istioMesh.extensionProviders[].type",
-      "value": "^opentelemetry$"
+      "value": "^opentelemetry$",
+      "reason": "the mesh ConfigMaps that define an opentelemetry extension provider are named; whether a Telemetry or the mesh default selects it, and each proxy's sampling percentage, are not joined — a mesh tracing with zipkin, datadog or another tracer is not affected"
     },
     "quote": "Configurations that previously relied on the tracer exporting spans in those cases may export fewer OTLP spans after upgrade.",
     "coversNotes": [
@@ -321,13 +314,17 @@
     "severity": "MEDIUM",
     "title": "From 1.31.3 unready pods selected by ServiceEntries and unhealthy WorkloadEntries are also sent to proxies as unhealthy endpoints",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "istiod's PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS / PILOT_SEND_UNHEALTHY_ENDPOINTS values and WorkloadEntry health are not projected; ServiceEntries that select pods or WorkloadEntries by workloadSelector are the population; health-checked WorkloadEntries selected by a Kubernetes Service are also affected but cannot be named from inventory (the verify command lists them)"
-    },
-    "scope": {
       "kind": "SPEC_FIELD_PRESENT",
       "objectKind": "ServiceEntry",
-      "target": "workloadSelector"
+      "target": "workloadSelector",
+      "reason": "ServiceEntries that select pods or WorkloadEntries by workloadSelector are named once istiod sends unhealthy endpoints (PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS unset or true); health-checked WorkloadEntries selected by a Kubernetes Service are also affected but cannot be named from inventory (the verify command lists them)"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment",
+      "target": "containers[].istioEnv",
+      "value": "^PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS=(1|t|T|TRUE|true|True|unset|other|fromRef)$",
+      "reason": "istiod omits unhealthy endpoints when PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS is false; a value it cannot parse falls back to the default (on), and one read from a ConfigMap or Secret is assumed on"
     },
     "quote": "With `PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS` enabled (the default), unready pods selected by ServiceEntries and unhealthy health-checked WorkloadEntries can now appear in endpoint discovery responses with unhealthy status.",
     "coversNotes": [

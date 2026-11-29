@@ -744,3 +744,54 @@ func TestProxyConfigProjectsKeyNamesAndSelectorKeysOnly(t *testing.T) {
 		t.Error("no selector must project an empty selectorKeys (present-but-empty reads clean)")
 	}
 }
+
+func TestProjection7IstioCountsNeverCarryTheValues(t *testing.T) {
+	tel := projectSpec("Telemetry", obj("Telemetry", "shop", "t", map[string]any{"spec": map[string]any{
+		"metrics": []any{map[string]any{"overrides": []any{map[string]any{"tagOverrides": map[string]any{
+			"peer": map[string]any{"value": "filter_state['wasm.upstream_peer'] + 'SECRET'"},
+			"cls":  map[string]any{"value": "filter_state['wasm.istio_responseClass']"},
+			"old":  map[string]any{"value": "istio_responseClass"},
+			"id":   map[string]any{"value": "node.id"},
+			"ok":   map[string]any{"value": "xds.node.id"},
+		}}}}},
+		"accessLogging": []any{map[string]any{"filter": map[string]any{"expression": "response.code >= 500"}}},
+	}}), nil)
+	if tel["celPeerAttrRefs"] != 3 || tel["celPeerAttrRead"] != true {
+		t.Fatalf("telemetry = %v", tel)
+	}
+	ra := projectSpec("RequestAuthentication", obj("RequestAuthentication", "shop", "ra", map[string]any{"spec": map[string]any{
+		"jwtRules": []any{
+			map[string]any{"jwksUri": "http://169.254.169.254/SECRET/keys"},
+			map[string]any{"jwksUri": "http://metadata.google.internal/keys"},
+			map[string]any{"jwksUri": "http://[fd00:ec2::254]/keys"},
+			map[string]any{"jwksUri": "http://100.100.100.200/keys"},
+			map[string]any{"jwksUri": "http://[fe80::1]/keys"},
+			map[string]any{"jwksUri": "http://[::ffff:169.254.169.254]/keys"},
+			map[string]any{"jwksUri": "https://auth.example.com/jwks.json"},
+			map[string]any{"jwksUri": "http://10.0.0.1/keys"},
+			map[string]any{"jwks": "{inline}"},
+		},
+	}}), nil)
+	if ra["jwksMetadataHostCount"] != 6 || ra["jwksMetadataHostRead"] != true {
+		t.Fatalf("requestauthentication = %v", ra)
+	}
+	se := projectSpec("ServiceEntry", obj("ServiceEntry", "net", "db", map[string]any{
+		"spec":   map[string]any{"resolution": "STATIC", "hosts": []any{"db.ext"}, "addresses": []any{"10.9.0.0/24", "10.9.1.5/32", "10.9.2.7", "2001:db8::/64"}},
+		"status": map[string]any{"addresses": []any{map[string]any{"value": "240.240.0.1"}}},
+	}), &Projection{Keep: []string{"resolution", "hosts"}})
+	if se["addressCount"] != 4 || se["addressCidrCount"] != 2 || se["statusAddressCount"] != 1 || se["addressRead"] != true || se["resolution"] != "STATIC" {
+		t.Fatalf("serviceentry = %v", se)
+	}
+	for _, leaked := range []string{"SECRET", "169.254", "10.9", "240.240", "2001:db8", "response.code"} {
+		if strings.Contains(fmt.Sprint(tel, ra, se), leaked) {
+			t.Errorf("%q leaked", leaked)
+		}
+	}
+	crd := CRDSpec(CRD{HelmOwnership: true, Spec: map[string]any{"group": "networking.istio.io"}})
+	if crd["helmOwnership"] != true {
+		t.Fatalf("istio crd = %v", crd)
+	}
+	if _, ok := CRDSpec(CRD{Spec: map[string]any{"group": "gateway.networking.k8s.io"}})["helmOwnership"]; ok {
+		t.Fatal("helmOwnership is for Istio CRDs only")
+	}
+}

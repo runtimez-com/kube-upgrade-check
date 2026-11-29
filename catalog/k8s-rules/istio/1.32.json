@@ -56,14 +56,18 @@
     "severity": "MEDIUM",
     "title": "The OpenShift platform profile turns on native nftables for istio-cni traffic redirection",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the Helm platform/profile an install used, and istio-cni's NATIVE_NFTABLES value, are not projected; the istio-cni DaemonSet is the subject"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "DaemonSet",
-      "target": "containers[].image",
-      "value": "(^|/)(istio|istio-release|registry\\.istio\\.io/release)/install-cni([:@]|$)"
+      "objectKind": "ConfigMap",
+      "objectName": "^istio-cni-config$",
+      "target": "istioCni.nativeNftables",
+      "value": "^(0|f|F|FALSE|false|False|unset)$",
+      "reason": "the agent (0.4.179) reads istio-cni's NATIVE_NFTABLES as a bool token; on OpenShift a CNI with it unset or false switches to native nftables at 1.32 unless global.nativeNftables=false is set explicitly — the chart renders that the same as the default, so an explicit false is named too"
+    },
+    "gate": {
+      "kind": "KIND_PRESENT",
+      "objectKind": "CustomResourceDefinition",
+      "objectName": "^clusterversions\\.config\\.openshift\\.io$",
+      "reason": "only the OpenShift platform profile changes its nftables default"
     },
     "quote": "**Updated** the OpenShift platform profile to default `global.nativeNftables` to `true` for both sidecar and ambient mode installations. This can still be overridden by explicitly setting `global.nativeNftables=false`.",
     "remediation": "manifests/helm-profiles/platform-openshift.yaml gains `global.nativeNftables: true` at 1.32.0, so an OpenShift install that never set the value switches traffic redirection from iptables to native nftables on upgrade. Native nftables needs a working nft on every node (see rtz-istio-1.31-nftables-version-unpinned). Set global.nativeNftables=false explicitly to stay on iptables, or confirm the nodes' nftables before upgrading.",
@@ -92,14 +96,11 @@
     "severity": "LOW",
     "title": "VirtualService validation now checks every gateway name — an invalid one after a namespace-less entry is rejected on apply",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "gateways[] is projected but the name grammar (istio validateGatewayNames) is not restated as a regex; VirtualServices with a namespace/name gateway entry are the population (the bug skipped entries listed after a namespace-less one such as mesh)"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "VirtualService",
       "target": "gateways[]",
-      "value": "/"
+      "value": "^/|/$|^-|-/|/-|/.*-$|^[^/]*[^-a-z0-9/][^/]*/|/.*[^-a-z0-9]|^[^/]{64,}/|/.{64,}$",
+      "reason": "each top-level gateways[] entry with a namespace/ is checked against validateGatewayNames@1.32.0 (both parts DNS-1123 labels); http/tls/tcp match gateways are not collected, so the command checks those"
     },
     "quote": "**Fixed** `VirtualService` validation skipping the remaining gateway names after an entry without a namespace in `gateways` and in HTTP/TLS/TCP match `gateways`. Invalid gateway names listed after such an entry are now rejected.",
     "remediation": "The stored VirtualService keeps serving, but the next apply of it (a GitOps sync, a Helm upgrade) is refused until the invalid name is fixed (pkg/config/validation/validation.go, b1cd14ce1f: `return errs` became `continue`). Run istioctl analyze or a server-side dry-run of each VirtualService after the control plane upgrade, before the next sync.",

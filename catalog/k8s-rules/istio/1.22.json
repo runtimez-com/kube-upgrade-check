@@ -33,14 +33,18 @@
     "severity": "HIGH",
     "title": "Tracing no longer defaults to `zipkin.istio-system.svc` — meshes that never configured a tracer stop emitting traces",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "whether tracing was configured implicitly is decided by the absence of tracing settings in meshConfig; a zipkin Service in the root namespace is the visible candidate"
+      "kind": "CODED_CHECK",
+      "objectKind": "ConfigMap",
+      "objectName": "^istio(-[a-z0-9-]+)?$",
+      "target": "istio-implicit-zipkin-tracing",
+      "reason": "the mesh projection (agent 0.4.179) says whether tracing is on and which tracers it names; a mesh that names none, while a zipkin Service runs in istio-system, relied on the implicit default. A Telemetry resource naming a provider needs that provider among the extension providers, so it is seen too"
     },
-    "scope": {
+    "gate": {
       "kind": "KIND_PRESENT",
       "objectKind": "Service",
+      "namespace": "istio-system",
       "objectName": "^zipkin$",
-      "namespace": "istio-system"
+      "reason": "the implicit default sent traces to zipkin.istio-system; without that Service nothing received them"
     },
     "quote": "In previous versions of Istio, tracing was automatically configured to send traces to `zipkin.istio-system.svc`. This default setting has been removed; users will need to explicitly configure where to send traces moving forward.",
     "remediation": "If traces arrived at a `zipkin` Service in the root namespace without any `meshConfig.defaultConfig.tracing` or Telemetry resource naming it, configure tracing explicitly (a Telemetry resource with a `zipkin` extension provider) or install with `compatibilityVersion: 1.21` (a stopgap: the 1.21 profile is dropped at 1.25 without a release note). `istioctl x precheck --from-version=1.21` reports whether you are affected.",
@@ -51,15 +55,12 @@
     "severity": "MEDIUM",
     "title": "istiod now only processes Istio resources inside `meshConfig.discoverySelectors`",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "meshConfig is a YAML value inside the istio ConfigMap; the projection keeps the ConfigMap's keys, not the discoverySelectors inside"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "ConfigMap",
-      "target": "keys[]",
-      "value": "^mesh$",
-      "objectName": "^istio(-[a-z0-9-]+)?$"
+      "objectName": "^istio(-[a-z0-9-]+)?$",
+      "target": "istioMesh.discoverySelectorCount",
+      "value": "^[1-9]",
+      "reason": "the agent (0.4.179) counts meshConfig.discoverySelectors — never the selectors; a mesh with any is the one whose istiod stops processing Istio resources outside them"
     },
     "quote": "This means that the pilot will processes only the Istio CustomResource configurations that are in scope of what is specified from meshConfig.discoverySelectors. Root-ca certificate distribution is also affected.",
     "remediation": "Only meshes that set `meshConfig.discoverySelectors` change: VirtualServices, DestinationRules and other Istio resources in namespaces outside the selectors are now ignored, and the root CA is no longer distributed there. Either widen the selectors or use `compatibilityVersion: 1.21` — a stopgap: 1.25 drops that profile and the `ENABLE_ENHANCED_RESOURCE_SCOPING` flag without a release note.",
@@ -124,13 +125,11 @@
     "severity": "HIGH",
     "title": "`ambient.istio.io/redirection: disabled` no longer opts a pod out of ambient capture — use the `istio.io/dataplane-mode=none` label",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the annotation is also the CNI's own status marker (`enabled`) on every enrolled pod; the projection keeps annotation keys, so the value `disabled` cannot be told apart"
-    },
-    "scope": {
       "kind": "ANNOTATION_KEY_PRESENT",
       "objectKind": "Pod",
-      "target": "ambient.istio.io/redirection"
+      "target": "ambient.istio.io/redirection",
+      "value": "^disabled$",
+      "reason": "the annotation VALUE is read (pod annotations ship in full); the CNI's own status marker `enabled` is not named. Only running pods are scanned, so a workload template not yet rolled out is not"
     },
     "quote": "**Removed** the ability to opt-out pods from ambient capture using the `ambient.istio.io/redirection=disabled` annotation, as that is a status annotation reserved for the CNI.",
     "remediation": "Pods in ambient namespaces that carry `ambient.istio.io/redirection: disabled` are enrolled at 1.22 (the annotation is now a CNI status field). Add the label `istio.io/dataplane-mode: none` to every such pod template before upgrading istio-cni.",
@@ -174,14 +173,11 @@
     "severity": "LOW",
     "title": "`jwtPolicy: first-party-jwt` is removed — istiod and proxies use third-party (projected) service account tokens only",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the pre-1.22 istiod chart set the JWT_POLICY env var; the projection keeps env names, not the value that says which policy"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "Deployment",
-      "target": "containers[].env[].name",
-      "value": "^JWT_POLICY$"
+      "target": "containers[].istioEnv",
+      "value": "^JWT_POLICY=first-party-jwt$",
+      "reason": "the agent (0.4.179) reads the istiod container's JWT_POLICY value from a fixed allow-list (first-party-jwt / third-party-jwt only); proxies that still carry it are not named"
     },
     "quote": "**Removed** the `first-party-jwt` legacy option for `values.global.jwtPolicy`. Support for the more secure `third-party-jwt` has been default for many years and is supported in all Kubernetes platforms.",
     "remediation": "Drop `global.jwtPolicy` from your values (istioctl only warns about it). At 1.22 nothing renders `JWT_POLICY` any more: an istiod or proxy still carrying `JWT_POLICY=first-party-jwt` is treated as third-party. The only real requirement is projected service-account tokens, which every supported Kubernetes serves.",

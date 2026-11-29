@@ -145,14 +145,12 @@
     "severity": "LOW",
     "title": "meshConfig.tlsDefaults.minProtocolVersion is enforced on downstream TLS as configured (it was mapped one or two versions too low)",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "meshConfig is not collected; istiod is the subject"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "Deployment",
-      "target": "containers[].image",
-      "value": "(^|/)(istio|istio-release|registry\\.istio\\.io/release)/pilot([:@]|$)"
+      "objectKind": "ConfigMap",
+      "objectName": "^istio(-[a-z0-9-]+)?$",
+      "target": "istioMesh.tlsMinProtocolVersion",
+      "value": "^TLSV1_[23]$",
+      "reason": "the agent (0.4.179) reads meshConfig.tlsDefaults.minProtocolVersion as its enum token; a version other than TLS_AUTO is enforced as written after the upgrade"
     },
     "quote": "incorrect mapping of `meshConfig.tlsDefaults.minProtocolVersion` to `tls_minimum_protocol_version` in downstream TLS context.",
     "remediation": "Before the fix istiod cast the mesh enum straight to Envoy's, so TLSV1_2 was applied as TLS 1.0 and TLSV1_3 as TLS 1.1 on downstream SIMPLE/MUTUAL TLS (gateway servers and Sidecar ingress TLS without their own minProtocolVersion). After it, clients below the configured minimum are refused. If tlsDefaults.minProtocolVersion is set, confirm every client speaks at least that version.",

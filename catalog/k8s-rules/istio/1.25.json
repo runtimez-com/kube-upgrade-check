@@ -70,15 +70,12 @@
     "severity": "HIGH",
     "title": "OpenCensus tracing is removed — the legacy `meshConfig.defaultConfig.tracing.openCensusAgent` tracer stops working",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "extension providers live inside the istio ConfigMap's mesh YAML, whose keys the projection keeps and whose contents it does not"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "ConfigMap",
-      "target": "keys[]",
-      "value": "^mesh$",
-      "objectName": "^istio(-[a-z0-9-]+)?$"
+      "objectName": "^istio(-[a-z0-9-]+)?$",
+      "target": "istioMesh.providerKinds[]",
+      "value": "^(opencensus|openCensusAgent)$",
+      "reason": "the agent (0.4.179) lists every provider kind the mesh configures — extension providers and the defaultConfig.tracing tracer; an opencensus provider or an openCensusAgent tracer is what 1.25 removes"
     },
     "quote": "Because Envoy has removed OpenCensus tracing extension, we have removed OpenCensus support from Istio. If you are using OpenCensus, you should migrate to OpenTelemetry.",
     "remediation": "What 1.25 removes is the legacy bootstrap tracer: `meshConfig.defaultConfig.tracing.openCensusAgent` (and the same setting under a pod's `proxy.istio.io/config`). Move it to an `opentelemetry` extension provider selected through the Telemetry API before upgrading proxies; spans are otherwise dropped. (The `opencensus` extension-provider path was already removed at 1.23 — see that release's rule.)",
@@ -120,13 +117,12 @@
     "severity": "LOW",
     "title": "`ISTIO_META_DNS_AUTO_ALLOCATE` in proxyMetadata is deprecated in favour of the status-based IP auto-allocation",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "proxyMetadata is set in meshConfig or in a per-pod proxy.istio.io/config annotation; the projection keeps the annotation key and the ConfigMap keys, not their contents"
-    },
-    "scope": {
-      "kind": "ANNOTATION_KEY_PRESENT",
-      "objectKind": "Pod",
-      "target": "proxy.istio.io/config"
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "ConfigMap",
+      "objectName": "^istio(-[a-z0-9-]+)?$",
+      "target": "istioMesh.dnsAutoAllocateMetadataSet",
+      "value": "^true$",
+      "reason": "the agent (0.4.179) reports whether meshConfig.defaultConfig.proxyMetadata sets ISTIO_META_DNS_AUTO_ALLOCATE; a per-pod proxy.istio.io/config annotation setting it is not read, so the command lists those pods"
     },
     "quote": "**Deprecated** use of `ISTIO_META_DNS_AUTO_ALLOCATE` in proxyMetadata in favor of https://istio.io/latest/docs/ops/configuration/traffic-management/dns-proxy/#dns-auto-allocation-v2.",
     "remediation": "Keep working installs as they are; for new ones, and before the flag is removed, rely on `PILOT_ENABLE_IP_AUTOALLOCATE` (default on at 1.25, which writes `status.addresses` on ServiceEntries) and remove `ISTIO_META_DNS_AUTO_ALLOCATE` from `meshConfig.defaultConfig.proxyMetadata` and per-pod `proxy.istio.io/config` annotations.",
@@ -137,12 +133,11 @@
     "severity": "LOW",
     "title": "IP auto-allocation v2 is on by default — ServiceEntries without `spec.addresses` gain `status.addresses`",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "applies to ServiceEntries lacking spec.addresses, an absence the projection cannot list; the entries are the visible population"
-    },
-    "scope": {
-      "kind": "KIND_PRESENT",
-      "objectKind": "ServiceEntry"
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "ServiceEntry",
+      "target": "addressCount",
+      "value": "^0$",
+      "reason": "the agent (projection 7) counts spec.addresses; every ServiceEntry with none is named — each gains status.addresses from 1.25"
     },
     "quote": "`ServiceEntry` objects without `spec.address` set will now see a new field, `status.addresses`, automatically set. Note these will not be used unless proxies are configured to do DNS proxying, which remains off-by-default.",
     "remediation": "No action for most meshes. Controllers or GitOps diffs that own ServiceEntry status must tolerate the new `status.addresses`; meshes with DNS proxying on should confirm the allocated addresses do not collide with the legacy `ISTIO_META_DNS_AUTO_ALLOCATE` range, or set `PILOT_ENABLE_IP_AUTOALLOCATE=false` on istiod.",

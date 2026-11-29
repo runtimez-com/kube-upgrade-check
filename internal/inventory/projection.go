@@ -2,6 +2,8 @@ package inventory
 
 import (
 	"fmt"
+	"net/netip"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -69,6 +71,11 @@ var projectors = map[string]projector{
 	// Istio 1.30.8 / 1.31.4 / 1.32: counts and key names only, the agent's projection 6.
 	"AuthorizationPolicy": projectAuthorizationPolicy,
 	"ProxyConfig":         projectProxyConfig,
+
+	// Istio, the agent's projection 7: counts and booleans only.
+	"Telemetry":             projectTelemetry,
+	"RequestAuthentication": projectRequestAuthentication,
+	"ServiceEntry":          projectServiceEntry,
 
 	"Service": projectService,
 
@@ -314,6 +321,14 @@ func projectContainers(list []any, sidecarsOnly bool) []any {
 		if env := envNames(listAt(m, "env")); len(env) > 0 {
 			c["env"] = env
 		}
+		// Istio: the allow-listed env VALUES of the istiod / ztunnel / install-cni containers.
+		if image, _ := m["image"].(string); istioEnvImage.MatchString(image) {
+			c["istioEnv"] = projectIstioEnv(listAt(m, "env"))
+		}
+		// The CPU limit only: the ztunnel worker-thread check reads containers[].resources.limits.cpu.
+		if cpu, ok := mapAt(mapAt(m, "resources"), "limits")["cpu"]; ok {
+			c["resources"] = map[string]any{"limits": map[string]any{"cpu": fmt.Sprint(cpu)}}
+		}
 		out = append(out, c)
 	}
 	return out
@@ -454,6 +469,13 @@ func projectConfigMap(obj map[string]any, base map[string]any) map[string]any {
 	name, _ := meta["name"].(string)
 	if labels, _ := meta["labels"].(map[string]any); name == "argocd-cm" && fmt.Sprint(labels["app.kubernetes.io/part-of"]) == "argocd" {
 		out["argocdSettings"] = argocdSettings(data)
+	}
+	// Istio: the mesh ConfigMap (istio / istio-<revision> with a mesh key) and the istio-cni chart's ConfigMap.
+	if mesh, ok := data["mesh"].(string); ok && istioMeshConfigMap.MatchString(name) {
+		out["istioMesh"] = projectIstioMesh(mesh)
+	}
+	if name == "istio-cni-config" && data != nil {
+		out["istioCni"] = projectIstioCni(data)
 	}
 	if ns != "kube-system" || data == nil {
 		return out
@@ -1143,6 +1165,9 @@ func CRDSpec(crd CRD) map[string]any {
 	}
 	// Gateway API CRDs: the bundle-version annotation a controller reads to decide whether it
 	// processes the kind at all. This group only, like the agent.
+	if g, _ := spec["group"].(string); strings.HasSuffix(g, ".istio.io") {
+		out["helmOwnership"] = crd.HelmOwnership
+	}
 	if g, _ := spec["group"].(string); g == "gateway.networking.k8s.io" {
 		if crd.BundleVersion != "" {
 			out["bundleVersion"] = crd.BundleVersion
@@ -1340,4 +1365,122 @@ func projectProxyConfig(obj map[string]any, base map[string]any) map[string]any 
 		sel = mapAt(spec, "selector", "labels")
 	}
 	return map[string]any{"keys": toAny(sortedKeys(spec)), "selectorKeys": toAny(sortedKeys(sel))}
+}
+
+// ---------- Istio, projection 7 ----------
+
+var legacyCELPeer = regexp.MustCompile(`wasm\.(downstream|upstream)_peer|[^a-z_.]node\.`)
+
+// projectTelemetry mirrors the agent's celPeerAttrRefs: how many CEL expressions in metrics
+// tagOverrides and accessLogging filters still use a pre-1.24 attribute (filter_state["wasm.<x>_peer"],
+// an unqualified istio_responseClass, bare node.*). The expressions themselves never leave.
+func projectTelemetry(obj map[string]any, base map[string]any) map[string]any {
+	spec, _ := obj["spec"].(map[string]any)
+	var exprs []string
+	for _, m := range listAt(spec, "metrics") {
+		for _, o := range listAt(asMap(m), "overrides") {
+			for _, t := range mapAt(asMap(o), "tagOverrides") {
+				if v, ok := asMap(t)["value"].(string); ok {
+					exprs = append(exprs, v)
+				}
+			}
+		}
+	}
+	for _, l := range listAt(spec, "accessLogging") {
+		if v, ok := mapAt(asMap(l), "filter")["expression"].(string); ok {
+			exprs = append(exprs, v)
+		}
+	}
+	n := 0
+	for _, e := range exprs {
+		if legacyCELPeer.MatchString(" "+e) || unqualifiedResponseClass(e) {
+			n++
+		}
+	}
+	// only the count, like the agent's row: no shipped rule reads another Telemetry key
+	return map[string]any{"celPeerAttrRead": true, "celPeerAttrRefs": n}
+}
+
+// unqualifiedResponseClass: an istio_responseClass not written as wasm.istio_responseClass
+// (the agent's (?<!wasm\.) lookbehind, which RE2 lacks).
+func unqualifiedResponseClass(e string) bool {
+	for i := strings.Index(e, "istio_responseClass"); i >= 0; {
+		if !strings.HasSuffix(e[:i], "wasm.") {
+			return true
+		}
+		j := strings.Index(e[i+1:], "istio_responseClass")
+		if j < 0 {
+			break
+		}
+		i += j + 1
+	}
+	return false
+}
+
+// projectRequestAuthentication mirrors the agent's jwksMetadataHostCount: jwtRules[].jwksUri hosts
+// that are a literal link-local / cloud-metadata address or metadata.google.internal. A host name is
+// never resolved; the URIs never leave.
+func projectRequestAuthentication(obj map[string]any, base map[string]any) map[string]any {
+	spec, _ := obj["spec"].(map[string]any)
+	n := 0
+	for _, r := range listAt(spec, "jwtRules") {
+		if u, ok := asMap(r)["jwksUri"].(string); ok && isMetadataHost(u) {
+			n++
+		}
+	}
+	return map[string]any{"jwksMetadataHostRead": true, "jwksMetadataHostCount": n}
+}
+
+var metadataV6 = netip.MustParsePrefix("fd00:ec2::/32")
+var alibabaMetadata = netip.MustParseAddr("100.100.100.200")
+
+func isMetadataHost(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "metadata.google.internal" || host == "metadata.google.internal." {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	return ip.IsLinkLocalUnicast() || ip == alibabaMetadata || metadataV6.Contains(ip)
+}
+
+// projectServiceEntry keeps the raw keys the rules read and adds the agent's address COUNTS:
+// spec.addresses, those that are multi-IP ranges (a prefix other than /32 or /128), and the
+// status.addresses istiod allocated. The addresses never leave.
+func projectServiceEntry(obj map[string]any, base map[string]any) map[string]any {
+	spec, _ := obj["spec"].(map[string]any)
+	out := copyMap(base)
+	addrs := listAt(spec, "addresses")
+	cidr := 0
+	for _, a := range addrs {
+		if s, ok := a.(string); ok && strings.Contains(s, "/") && !strings.HasSuffix(s, "/32") && !strings.HasSuffix(s, "/128") {
+			cidr++
+		}
+	}
+	status, _ := obj["status"].(map[string]any)
+	out["addressRead"] = true
+	out["addressCount"] = len(addrs)
+	out["addressCidrCount"] = cidr
+	out["statusAddressCount"] = len(listAt(status, "addresses"))
+	return out
+}
+
+func asMap(v any) map[string]any {
+	m, _ := v.(map[string]any)
+	return m
+}
+
+func copyMap(m map[string]any) map[string]any {
+	out := make(map[string]any, len(m)+4)
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
 }

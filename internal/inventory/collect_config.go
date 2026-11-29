@@ -64,6 +64,12 @@ func collectCRDs(ctx context.Context, c *cluster.Client) ([]CRD, error) {
 					crd.BundleVersion = bv
 				}
 			}
+			labels, _ := meta["labels"].(map[string]any)
+			annotations, _ := meta["annotations"].(map[string]any)
+			release, _ := annotations["meta.helm.sh/release-name"].(string)
+			releaseNs, _ := annotations["meta.helm.sh/release-namespace"].(string)
+			crd.HelmOwnership = labels["app.kubernetes.io/managed-by"] == "Helm" &&
+				strings.TrimSpace(release) != "" && strings.TrimSpace(releaseNs) != ""
 			if managed, ok := meta["managedFields"].([]any); ok {
 				for _, entry := range managed {
 					e, ok := entry.(map[string]any)

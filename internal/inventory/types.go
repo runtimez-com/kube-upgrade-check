@@ -209,6 +209,9 @@ type CRD struct {
 	// BundleVersion is the gateway.networking.k8s.io/bundle-version annotation, for the Gateway
 	// API group's CRDs; empty when absent.
 	BundleVersion string
+	// HelmOwnership, for an Istio CRD (group *.istio.io): the managed-by=Helm label and both
+	// meta.helm.sh release annotations are set — what `helm upgrade istio-base` needs to adopt it.
+	HelmOwnership bool
 	Spec          map[string]any
 }
 
