@@ -697,3 +697,50 @@ func TestCRDSpecCarriesSchemaFieldNamesAndBundleVersion(t *testing.T) {
 		t.Errorf("no storage schema: no field list (not projected, never clean): %+v", gw)
 	}
 }
+
+// The projection-6 counts the backend's ipBlocks / host-case rules read, and never a CIDR or a host.
+func TestAuthorizationPolicyProjectsCountsNotValues(t *testing.T) {
+	spec := projectSpec("AuthorizationPolicy", obj("AuthorizationPolicy", "shop", "deny", map[string]any{"spec": map[string]any{
+		"action": "DENY",
+		"rules": []any{
+			map[string]any{"from": []any{
+				map[string]any{"source": map[string]any{"ipBlocks": []any{"203.0.113.0/24"}}},
+				map[string]any{"source": map[string]any{"notIpBlocks": []any{"10.0.0.0/8"}}},
+				map[string]any{"source": map[string]any{"principals": []any{"cluster.local/ns/a/sa/b"}}},
+			}},
+			map[string]any{"when": []any{
+				map[string]any{"key": "source.ip", "values": []any{"198.51.100.7"}},
+				map[string]any{"key": "request.headers[:authority]", "values": []any{"Admin.Example.com", "api.example.com"}, "notValues": []any{"X.example.com"}},
+				map[string]any{"key": "request.headers[x-user]", "values": []any{"Bob"}},
+			}},
+		},
+	}}), nil)
+	if spec["ipMatchCount"] != 3 || spec["hostConditionNonLower"] != 2 || spec["ipMatchRead"] != true {
+		t.Fatalf("counts = %v", spec)
+	}
+	for _, leaked := range []string{"203.0.113", "10.0.0.0", "198.51.100", "Example.com", "Bob"} {
+		if strings.Contains(fmt.Sprint(spec), leaked) {
+			t.Errorf("%q leaked into %v", leaked, spec)
+		}
+	}
+}
+
+func TestProxyConfigProjectsKeyNamesAndSelectorKeysOnly(t *testing.T) {
+	spec := projectSpec("ProxyConfig", obj("ProxyConfig", "istio-system", "pc", map[string]any{"spec": map[string]any{
+		"selector":             map[string]any{"matchLabels": map[string]any{"app": "cart"}},
+		"concurrency":          2,
+		"environmentVariables": map[string]any{"SECRET_TOKEN": "s3cr3t"},
+		"image":                map[string]any{"imageType": "distroless"},
+	}}), nil)
+	if fmt.Sprint(spec["keys"]) != "[concurrency environmentVariables image selector]" || fmt.Sprint(spec["selectorKeys"]) != "[app]" {
+		t.Fatalf("spec = %v", spec)
+	}
+	for _, leaked := range []string{"SECRET_TOKEN", "s3cr3t", "distroless", "cart"} {
+		if strings.Contains(fmt.Sprint(spec), leaked) {
+			t.Errorf("%q leaked into %v", leaked, spec)
+		}
+	}
+	if fmt.Sprint(projectSpec("ProxyConfig", obj("ProxyConfig", "istio-system", "mesh", map[string]any{"spec": map[string]any{"concurrency": 2}}), nil)["selectorKeys"]) != "[]" {
+		t.Error("no selector must project an empty selectorKeys (present-but-empty reads clean)")
+	}
+}

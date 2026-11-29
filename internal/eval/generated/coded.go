@@ -175,8 +175,26 @@ func anyContains(items []string, sub string) bool {
 // fields of ONE object that the regex vocabulary cannot state. Each returns nil when the
 // projection lacks what it reads (never judged), empty when clean, else what is wrong, one line
 // each. Mirrors the backend's CodedChecks; catalog.CodedCheckIDs lists the same ids.
-var codedChecks = map[string]func(spec map[string]any) []string{
-	"karpenter-kubelet-fields-unsupported": karpenterKubeletUnsupported,
+var codedChecks = map[string]func(spec map[string]any, labels map[string]string) []string{
+	"karpenter-kubelet-fields-unsupported": onSpec(karpenterKubeletUnsupported),
+	"istio-app-labels-differ":              istioAppLabelsDiffer,
+}
+
+// onSpec adapts a check that reads only the projected spec.
+func onSpec(check func(spec map[string]any) []string) func(map[string]any, map[string]string) []string {
+	return func(spec map[string]any, _ map[string]string) []string { return check(spec) }
+}
+
+// istioAppLabelsDiffer: a pod whose app and app.kubernetes.io/name labels are both set and differ —
+// Istio 1.30.8 / 1.31.4 move its source_app / destination_app metric labels from the second to the
+// first. Labels are on every row, so it always judges. Mirrors CodedChecks.appLabelsDiffer.
+func istioAppLabelsDiffer(_ map[string]any, labels map[string]string) []string {
+	app, okApp := labels["app"]
+	name, okName := labels["app.kubernetes.io/name"]
+	if !okApp || !okName || app == name {
+		return []string{}
+	}
+	return []string{"app=" + app + " but app.kubernetes.io/name=" + name}
 }
 
 // codedCheck runs the check a rule names on every object of its kind. Mirrors the backend's
@@ -201,7 +219,7 @@ func codedCheck(inv *inventory.Inventory, d catalog.Detection) outcome {
 	var why []string
 	unjudged := 0
 	for _, r := range rows {
-		found := check(r.spec)
+		found := check(r.spec, r.labels)
 		if found == nil {
 			unjudged++
 			continue

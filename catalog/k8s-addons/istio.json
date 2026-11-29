@@ -259,7 +259,13 @@
             "fixedIn": "1.29.10"
           }
         ],
-        "advisories": []
+        "advisories": [
+          {
+            "id": "CVE-2026-111943",
+            "cvss": 0.0,
+            "title": "istiod, istioctl, and pilot-agent are built with Go 1.26.10 (Istio 1.30 and 1.31), which rejects certificate chains that contain any of the compromised intermediate keys, regardless of the trusted ro…"
+          }
+        ]
       },
       {
         "id": "ISTIO-SECURITY-2026-007",
@@ -1010,6 +1016,11 @@
             "id": "CVE-2024-30255",
             "cvss": 5.3,
             "title": "HTTP/2: CPU exhaustion due to CONTINUATION frame flood"
+          },
+          {
+            "id": "CVE-2023-45288",
+            "cvss": 0.0,
+            "title": "HTTP/2 CONTINUATION frames can be utilized for DoS attacks"
           }
         ],
         "unmatchedReleases": [

@@ -66,6 +66,10 @@ var projectors = map[string]projector{
 	"DestinationRule": projectDestinationRule,
 	"EnvoyFilter":     projectEnvoyFilter,
 
+	// Istio 1.30.8 / 1.31.4 / 1.32: counts and key names only, the agent's projection 6.
+	"AuthorizationPolicy": projectAuthorizationPolicy,
+	"ProxyConfig":         projectProxyConfig,
+
 	"Service": projectService,
 
 	// Webhook configurations have no spec: the rules read the webhooks' NAMES (the AWS Load
@@ -1268,4 +1272,72 @@ func enumString(v any) string {
 		return ""
 	}
 	return s
+}
+
+// projectAuthorizationPolicy mirrors the agent's projection-6 AuthorizationPolicy counts: how many
+// rules[].from[].source blocks set ipBlocks / notIpBlocks plus how many when-conditions key on
+// source.ip (ipMatchCount), and how many request.headers[:authority] / [host] condition values
+// hold an ASCII upper-case letter (hostConditionNonLower). Counts only: no CIDR or host is kept.
+func projectAuthorizationPolicy(obj map[string]any, base map[string]any) map[string]any {
+	spec, _ := obj["spec"].(map[string]any)
+	ipMatch, hostNonLower := 0, 0
+	for _, r := range listAt(spec, "rules") {
+		rm, ok := r.(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, f := range listAt(rm, "from") {
+			fm, ok := f.(map[string]any)
+			if !ok {
+				continue
+			}
+			src := mapAt(fm, "source")
+			if src == nil {
+				continue
+			}
+			if len(listAt(src, "ipBlocks")) > 0 || len(listAt(src, "notIpBlocks")) > 0 {
+				ipMatch++
+			}
+		}
+		for _, w := range listAt(rm, "when") {
+			wm, ok := w.(map[string]any)
+			if !ok {
+				continue
+			}
+			key, ok := wm["key"].(string)
+			if !ok {
+				continue
+			}
+			if key == "source.ip" {
+				ipMatch++
+			}
+			if strings.EqualFold(key, "request.headers[:authority]") || strings.EqualFold(key, "request.headers[host]") {
+				hostNonLower += countUpper(listAt(wm, "values")) + countUpper(listAt(wm, "notValues"))
+			}
+		}
+	}
+	return map[string]any{"ipMatchRead": true, "ipMatchCount": ipMatch, "hostConditionNonLower": hostNonLower}
+}
+
+// countUpper is how many string entries hold an ASCII upper-case letter.
+func countUpper(values []any) int {
+	n := 0
+	for _, v := range values {
+		if s, ok := v.(string); ok && strings.ContainsAny(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+			n++
+		}
+	}
+	return n
+}
+
+// projectProxyConfig mirrors the agent's ProxyConfig row: which settings it makes (the spec's
+// top-level key names) and the workload selector's label keys. Environment variable names and
+// values and the image never leave.
+func projectProxyConfig(obj map[string]any, base map[string]any) map[string]any {
+	spec, _ := obj["spec"].(map[string]any)
+	sel := mapAt(spec, "selector", "matchLabels")
+	if sel == nil {
+		sel = mapAt(spec, "selector", "labels")
+	}
+	return map[string]any{"keys": toAny(sortedKeys(spec)), "selectorKeys": toAny(sortedKeys(sel))}
 }

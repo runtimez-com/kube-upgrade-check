@@ -40,8 +40,12 @@
     "severity": "MEDIUM",
     "title": "A ProxyConfig with a selector in the mesh root namespace now applies to matching workloads in every namespace",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "ProxyConfig is not collected by the agent"
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "ProxyConfig",
+      "namespace": "istio-system",
+      "target": "selectorKeys[]",
+      "value": ".",
+      "reason": "the agent (projection 6) collects ProxyConfig selector keys; a selector ProxyConfig in istio-system, the default mesh root namespace, is affected (a mesh with meshConfig.rootNamespace set elsewhere: run the command there)"
     },
     "quote": "**Added** support for applying `ProxyConfig` resources with workload selectors in the mesh root namespace to matching workloads across all namespaces. A matching workload-scoped `ProxyConfig` in the workload's own namespace takes precedence over the root namespace configuration.",
     "remediation": "Up to 1.31 a selector ProxyConfig in the root namespace (istio-system unless meshConfig.rootNamespace says otherwise) applied only to workloads in that namespace (pilot/pkg/model/proxy_config.go, 92b3ceedee). From 1.32.0 its concurrency, environmentVariables and image settings reach every workload in the mesh whose labels match; a matching ProxyConfig in the workload's own namespace wins only for the fields it sets (environmentVariables merge key by key), so the root one's other fields still apply. Before upgrading, narrow each such selector to the workloads you mean, or move the ProxyConfig into the namespace it was written for. Proxies pick it up at their next restart.",
