@@ -344,12 +344,11 @@
     "severity": "MEDIUM",
     "title": "AuthorizationPolicy ipBlocks, notIpBlocks and source.ip on waypoints and HBONE sidecars now match the client IP, not Envoy's internal address (GHSA-9gqj-583v-mpqp)",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "AuthorizationPolicy rules are not projected (only action and selector keys), so which policies use ipBlocks / notIpBlocks / source.ip is not known; every AuthorizationPolicy in an ambient mesh is a candidate"
-    },
-    "scope": {
-      "kind": "KIND_PRESENT",
-      "objectKind": "AuthorizationPolicy"
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "AuthorizationPolicy",
+      "target": "ipMatchCount",
+      "value": "^[1-9]",
+      "reason": "the agent (projection 6) counts the from[].source blocks setting ipBlocks / notIpBlocks and the source.ip when-conditions of each AuthorizationPolicy, never the CIDRs; a policy with one or more is affected"
     },
     "gate": {
       "kind": "IMAGE_REPOSITORY_PRESENT",
@@ -395,19 +394,18 @@
   },
   {
     "ruleId": "rtz-istio-1.31-authz-host-condition-case-insensitive",
-    "severity": "LOW",
+    "severity": "MEDIUM",
     "title": "AuthorizationPolicy when-conditions on request.headers[:authority] and [host] now match regardless of case (GHSA-7m6f-j3gp-2r53)",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "AuthorizationPolicy when-conditions are not projected; every AuthorizationPolicy is a candidate"
-    },
-    "scope": {
-      "kind": "KIND_PRESENT",
-      "objectKind": "AuthorizationPolicy"
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "AuthorizationPolicy",
+      "target": "hostConditionNonLower",
+      "value": "^[1-9]",
+      "reason": "the agent (projection 6) counts the request.headers[:authority] / [host] condition values holding an upper-case letter, never the hosts; such a value never matched the lower-case host clients send, and starts matching it"
     },
     "quote": "These conditions are now matched case-insensitively, the same as `hosts`.",
-    "remediation": "A request whose Host differed only in case used to slip past these conditions: a DENY rule did not deny it and an ALLOW rule did not admit it. From 1.30.8 / 1.31.4 both match. A client that reached a host through a differently-cased name now meets the policy you wrote; if it should keep access, allow it explicitly.",
-    "verifyCommand": "kubectl get authorizationpolicies.security.istio.io -A -o json | jq -r '.items[] | select([.spec.rules[]?.when[]? | select(.key == \"request.headers[:authority]\" or .key == \"request.headers[host]\")] | length != 0) | .metadata.namespace + \"/\" + .metadata.name + \" action=\" + (.spec.action // \"ALLOW\")'  # these policies start matching differently-cased hosts",
+    "remediation": "A request whose Host differed only in case used to slip past these conditions: a DENY rule did not deny it and an ALLOW rule did not admit it. From 1.30.8 / 1.31.4 both match. The policies named here hold a host value with an upper-case letter (\"Admin.Example.com\"): it matched only that exact spelling before, which normal clients do not send, so the condition never applied to their traffic; after the upgrade it does. A DENY or CUSTOM rule starts denying those requests (or sending them to the external authorizer), and an ALLOW rule starts admitting them. Before upgrading, lower-case each value that is meant to apply and remove the ones that are not. A policy whose values are all lower case changes only for differently-cased requests, and is not named.",
+    "verifyCommand": "kubectl get authorizationpolicies.security.istio.io -A -o json | jq -r '.items[] | select([.spec.rules[]?.when[]? | select(.key == \"request.headers[:authority]\" or .key == \"request.headers[host]\") | (.values // [])[], (.notValues // [])[] | select(. != ascii_downcase)] | length != 0) | .metadata.namespace + \"/\" + .metadata.name + \" action=\" + (.spec.action // \"ALLOW\")'  # these policies start matching the hosts clients actually send",
     "introducedIn": [
       "1.30.8",
       "1.31.4"
@@ -418,13 +416,10 @@
     "severity": "LOW",
     "title": "source_app / destination_app metric labels go back to the pod's app label when it also has app.kubernetes.io/name",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the rule needs pods carrying both labels with DIFFERENT values; labels are projected but no detection compares two of them, so pods with app.kubernetes.io/name are the population"
-    },
-    "scope": {
-      "kind": "LABEL_KEY_PRESENT",
+      "kind": "CODED_CHECK",
       "objectKind": "Pod",
-      "target": "app.kubernetes.io/name"
+      "target": "istio-app-labels-differ",
+      "reason": "names pods whose app and app.kubernetes.io/name labels are both set and differ; it over-reports pods outside the mesh, whose metrics carry no app label either way"
     },
     "quote": "**Fixed** the `source_app` and `destination_app` metric labels to use the `app` pod label when a pod also has `app.kubernetes.io/name`. Since 1.29.1 they had used `app.kubernetes.io/name`, which is a regression from the intended behavior.",
     "remediation": "Only matters if the installed version is 1.29.1 or later and a pod's two labels differ: from 1.30.8 / 1.31.4 its istio_requests_total (and the other standard metrics) carry the `app` value in source_app / destination_app instead of the app.kubernetes.io/name value. Dashboards, alerts and recording rules filtering on the old value go quiet. Before upgrading, update those queries, or make the two labels agree.",

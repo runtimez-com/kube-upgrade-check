@@ -1848,5 +1848,20 @@
     "version": "1.32",
     "note": "Envoy 1.40.0 removed (websocket #2)",
     "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (60964)",
+    "reason": "new experimental feature, off by default: an AuthorizationPolicy targeting an HTTPRoute is honoured only with ENABLE_GATEWAY_API_HTTPROUTE_AUTH=true on istiod; nothing an existing mesh runs changes"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (60964 #2)",
+    "reason": "how the same experimental, off-by-default route-targeted ALLOW / DENY policies combine with the gateway's; no such policy is evaluated until ENABLE_GATEWAY_API_HTTPROUTE_AUTH is set"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (60964 #3)",
+    "reason": "a new istioctl analyze message (IST0178) about the experimental route-targeted policies; analysis output only, no runtime change"
   }
 ]

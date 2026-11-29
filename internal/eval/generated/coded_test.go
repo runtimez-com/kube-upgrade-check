@@ -298,3 +298,25 @@ func TestAlwaysOnRuleIgnoresTheHopWindowButNeedsTheAddon(t *testing.T) {
 		t.Errorf("no hop for the add-on: nothing selected, the source stated: %+v", sel)
 	}
 }
+
+// istio-app-labels-differ reads the row's LABELS, not its spec: a pod whose app and
+// app.kubernetes.io/name are both set and differ, and only that pod. Mirrors the backend's
+// theShipped1_31MetricLabelRule_namesPodsWhoseTwoAppLabelsDiffer.
+func TestTheAppLabelsCheckReadsLabels(t *testing.T) {
+	r := rule("labels", "1.36", "", catalog.Detection{Kind: catalog.DetectCodedCheck, ObjectKind: "Pod", Target: "istio-app-labels-differ"})
+	in := inv()
+	in.CRs["Pod"] = []inventory.CustomResource{
+		{Kind: "Pod", Namespace: "shop", Name: "differ", Spec: map[string]any{}, Labels: map[string]string{"app": "cart", "app.kubernetes.io/name": "cart-svc"}},
+		{Kind: "Pod", Namespace: "shop", Name: "agree", Spec: map[string]any{}, Labels: map[string]string{"app": "cart", "app.kubernetes.io/name": "cart"}},
+		{Kind: "Pod", Namespace: "shop", Name: "app-only", Spec: map[string]any{}, Labels: map[string]string{"app": "cart"}},
+	}
+	findings, coverage := Analyze(in, nil, "1.35", "1.36", cat(r), nil)
+	f := byRule(findings, "labels")
+	if f == nil || len(f.AffectedResources) != 1 || !strings.HasSuffix(f.AffectedResources[0], "differ") {
+		t.Fatalf("want only the pod whose two labels differ, got %+v (coverage %+v)", f, coverage)
+	}
+	in.CRs["Pod"] = in.CRs["Pod"][1:]
+	if f, _ := Analyze(in, nil, "1.35", "1.36", cat(r), nil); byRule(f, "labels") != nil {
+		t.Errorf("agreeing or single labels must clear: %+v", byRule(f, "labels"))
+	}
+}
