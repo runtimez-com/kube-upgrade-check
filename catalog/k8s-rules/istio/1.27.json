@@ -42,15 +42,12 @@
     "severity": "HIGH",
     "title": "The Lightstep and OpenCensus telemetry providers are removed",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "extension providers live inside the istio ConfigMap's mesh YAML, whose keys the projection keeps and whose contents it does not"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "ConfigMap",
-      "target": "keys[]",
-      "value": "^mesh$",
-      "objectName": "^istio(-[a-z0-9-]+)?$"
+      "objectName": "^istio(-[a-z0-9-]+)?$",
+      "target": "istioMesh.providerKinds[]",
+      "value": "^(lightstep|opencensus|openCensusAgent)$",
+      "reason": "the agent (0.4.179) lists every provider kind the mesh configures — extension providers and the defaultConfig.tracing tracer; a lightstep or opencensus one stops working at 1.27"
     },
     "quote": "The telemetry providers Lightstep and Opencensus are removed in v1.27. Please use the OpenTelemetry provider instead.",
     "remediation": "At 1.27 a `lightstep` extension provider silently produces no tracer any more (the config is still accepted, istiod only logs a warning), so tracing through it stops; `opencensus` providers have been inert since 1.23. Replace them with an `opentelemetry` provider (Lightstep/ServiceNow accepts OTLP) and repoint Telemetry resources before upgrading istiod.",

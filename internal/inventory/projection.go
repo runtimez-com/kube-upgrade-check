@@ -321,6 +321,14 @@ func projectContainers(list []any, sidecarsOnly bool) []any {
 		if env := envNames(listAt(m, "env")); len(env) > 0 {
 			c["env"] = env
 		}
+		// Istio: the allow-listed env VALUES of the istiod / ztunnel / install-cni containers.
+		if image, _ := m["image"].(string); istioEnvImage.MatchString(image) {
+			c["istioEnv"] = projectIstioEnv(listAt(m, "env"))
+		}
+		// The CPU limit only: the ztunnel worker-thread check reads containers[].resources.limits.cpu.
+		if cpu, ok := mapAt(mapAt(m, "resources"), "limits")["cpu"]; ok {
+			c["resources"] = map[string]any{"limits": map[string]any{"cpu": fmt.Sprint(cpu)}}
+		}
 		out = append(out, c)
 	}
 	return out
@@ -461,6 +469,13 @@ func projectConfigMap(obj map[string]any, base map[string]any) map[string]any {
 	name, _ := meta["name"].(string)
 	if labels, _ := meta["labels"].(map[string]any); name == "argocd-cm" && fmt.Sprint(labels["app.kubernetes.io/part-of"]) == "argocd" {
 		out["argocdSettings"] = argocdSettings(data)
+	}
+	// Istio: the mesh ConfigMap (istio / istio-<revision> with a mesh key) and the istio-cni chart's ConfigMap.
+	if mesh, ok := data["mesh"].(string); ok && istioMeshConfigMap.MatchString(name) {
+		out["istioMesh"] = projectIstioMesh(mesh)
+	}
+	if name == "istio-cni-config" && data != nil {
+		out["istioCni"] = projectIstioCni(data)
 	}
 	if ns != "kube-system" || data == nil {
 		return out

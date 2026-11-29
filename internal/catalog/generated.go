@@ -139,6 +139,8 @@ var CodedCheckIDs = map[string]bool{
 	"karpenter-kubelet-fields-unsupported": true,
 	"istio-app-labels-differ":              true,
 	"istio-cacerts-incomplete":             true,
+	"istio-implicit-zipkin-tracing":        true,
+	"istio-ztunnel-single-worker":          true,
 }
 
 // KnownDetectionKinds is every kind the pipeline can emit. A rule naming anything else is a

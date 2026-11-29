@@ -4,15 +4,12 @@
     "severity": "LOW",
     "title": "The Lightstep and OpenCensus telemetry providers are deprecated and removed in 1.27",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "extension providers live inside the istio ConfigMap's mesh YAML, whose keys the projection keeps and whose contents it does not"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "ConfigMap",
-      "target": "keys[]",
-      "value": "^mesh$",
-      "objectName": "^istio(-[a-z0-9-]+)?$"
+      "objectName": "^istio(-[a-z0-9-]+)?$",
+      "target": "istioMesh.providerKinds[]",
+      "value": "^(lightstep|opencensus|openCensusAgent)$",
+      "reason": "the agent (0.4.179) lists every provider kind the mesh configures — extension providers and the defaultConfig.tracing tracer; a lightstep or opencensus one is deprecated at 1.26"
     },
     "quote": "The telemetry providers Lightstep and Opencensus are deprecated and will be removed in next release(v1.27). Please consider using the OpenTelemetry provider instead.",
     "remediation": "Replace `lightstep` entries in `meshConfig.extensionProviders` with an `opentelemetry` provider pointed at the same collector and repoint Telemetry resources at it before moving to 1.27, where Lightstep stops producing a tracer; `opencensus` providers have produced no tracer since 1.23 and can go now.",

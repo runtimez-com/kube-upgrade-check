@@ -129,14 +129,12 @@
     "severity": "LOW",
     "title": "Non-default defaultServiceExportTo / defaultVirtualServiceExportTo lists are honoured",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "meshConfig is not collected; istiod is the subject"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "Deployment",
-      "target": "containers[].image",
-      "value": "(^|/)(istio|istio-release|registry\\.istio\\.io/release)/pilot([:@]|$)"
+      "objectKind": "ConfigMap",
+      "objectName": "^istio(-[a-z0-9-]+)?$",
+      "target": "istioMesh.exportToDefaultsChanged[]",
+      "value": "^default(Service|VirtualService)ExportTo$",
+      "reason": "the agent (0.4.179) names the default exportTo fields istiod reads differently from 1.30.3 (istio#60701): \".\" with any other entry (private-only before), or namespaces with neither \".\" nor \"*\" (visible nowhere before) — never the namespaces"
     },
     "quote": "additional namespaces in meshConfig.defaultServiceExportTo and meshConfig.defaultVirtualServiceExportTo were not being honored when the default included the current namespace as \".\".",
     "remediation": "Before 1.30.3 a default list other than the plain [\"*\"] was not applied as written (one holding \".\" plus namespaces kept objects private; one naming only namespaces exported them nowhere). After it, Services and VirtualServices without their own exportTo become visible exactly to the listed namespaces, so proxies there receive their config and VirtualService routing for the first time. Check the defaults list only the namespaces you mean.",

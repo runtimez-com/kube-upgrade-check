@@ -56,14 +56,18 @@
     "severity": "MEDIUM",
     "title": "The OpenShift platform profile turns on native nftables for istio-cni traffic redirection",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the Helm platform/profile an install used, and istio-cni's NATIVE_NFTABLES value, are not projected; the istio-cni DaemonSet is the subject"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "DaemonSet",
-      "target": "containers[].image",
-      "value": "(^|/)(istio|istio-release|registry\\.istio\\.io/release)/install-cni([:@]|$)"
+      "objectKind": "ConfigMap",
+      "objectName": "^istio-cni-config$",
+      "target": "istioCni.nativeNftables",
+      "value": "^(0|f|F|FALSE|false|False|unset)$",
+      "reason": "the agent (0.4.179) reads istio-cni's NATIVE_NFTABLES as a bool token; on OpenShift a CNI with it unset or false switches to native nftables at 1.32 unless global.nativeNftables=false is set explicitly — the chart renders that the same as the default, so an explicit false is named too"
+    },
+    "gate": {
+      "kind": "KIND_PRESENT",
+      "objectKind": "CustomResourceDefinition",
+      "objectName": "^clusterversions\\.config\\.openshift\\.io$",
+      "reason": "only the OpenShift platform profile changes its nftables default"
     },
     "quote": "**Updated** the OpenShift platform profile to default `global.nativeNftables` to `true` for both sidecar and ambient mode installations. This can still be overridden by explicitly setting `global.nativeNftables=false`.",
     "remediation": "manifests/helm-profiles/platform-openshift.yaml gains `global.nativeNftables: true` at 1.32.0, so an OpenShift install that never set the value switches traffic redirection from iptables to native nftables on upgrade. Native nftables needs a working nft on every node (see rtz-istio-1.31-nftables-version-unpinned). Set global.nativeNftables=false explicitly to stay on iptables, or confirm the nodes' nftables before upgrading.",

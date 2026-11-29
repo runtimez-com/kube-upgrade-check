@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/runtimez-com/kube-upgrade-check/internal/catalog"
@@ -179,6 +180,97 @@ var codedChecks = map[string]func(spec map[string]any, labels map[string]string)
 	"karpenter-kubelet-fields-unsupported": onSpec(karpenterKubeletUnsupported),
 	"istio-app-labels-differ":              istioAppLabelsDiffer,
 	"istio-cacerts-incomplete":             onSpec(istioCacertsIncomplete),
+	"istio-implicit-zipkin-tracing":        onSpec(istioImplicitZipkin),
+	"istio-ztunnel-single-worker":          onSpec(istioZtunnelSingleWorker),
+}
+
+// tracingProviderTypes are the meshConfig extension-provider kinds that are tracers.
+var tracingProviderTypes = map[string]bool{"zipkin": true, "opentelemetry": true, "datadog": true, "lightstep": true,
+	"skywalking": true, "stackdriver": true, "opencensus": true}
+
+// istioImplicitZipkin: Istio 1.22 stops sending traces to zipkin.istio-system:9411 when the mesh names no tracer.
+// Tracing on, no defaultConfig.tracing tracer, no default tracing provider and no tracing-type extension provider.
+// Mirrors CodedChecks.implicitZipkin.
+func istioImplicitZipkin(spec map[string]any) []string {
+	mesh, ok := spec["istioMesh"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	on, ok := mesh["enableTracing"].(bool)
+	if !ok {
+		return nil
+	}
+	if !on || mesh["legacyTracingType"] != nil {
+		return []string{}
+	}
+	if d, ok := mesh["defaultTracingProviders"].([]any); ok && len(d) > 0 {
+		return []string{}
+	}
+	if eps, ok := mesh["extensionProviders"].([]any); ok {
+		for _, ep := range eps {
+			if m, ok := ep.(map[string]any); ok {
+				if t, _ := m["type"].(string); tracingProviderTypes[t] {
+					return []string{}
+				}
+			}
+		}
+	}
+	return []string{"tracing is on and the mesh names no tracer (no defaultConfig.tracing, no default tracing provider," +
+		" no tracing extension provider): traces went to zipkin.istio-system:9411 by default"}
+}
+
+var (
+	ztunnelImage = regexp.MustCompile(`(^|/)ztunnel([:@][^/]*)?$`)
+	cpuQuantity  = regexp.MustCompile(`^(\d+(?:\.\d+)?)(m?)$`)
+)
+
+// istioZtunnelSingleWorker: Istio 1.31 ztunnel runs as many worker threads as its CPU limit rounded up; a limit of
+// one core or less without ZTUNNEL_WORKER_THREADS drops it from two threads to one. Mirrors
+// CodedChecks.ztunnelSingleWorker.
+func istioZtunnelSingleWorker(spec map[string]any) []string {
+	containers, ok := spec["containers"].([]any)
+	if !ok {
+		return nil
+	}
+	for _, o := range containers {
+		c, ok := o.(map[string]any)
+		if !ok {
+			continue
+		}
+		if image, _ := c["image"].(string); !ztunnelImage.MatchString(image) {
+			continue
+		}
+		if env, ok := c["env"].([]any); ok {
+			for _, e := range env {
+				if em, ok := e.(map[string]any); ok && em["name"] == "ZTUNNEL_WORKER_THREADS" {
+					return []string{}
+				}
+			}
+		}
+		res, _ := c["resources"].(map[string]any)
+		limits, _ := res["limits"].(map[string]any)
+		limit, ok := limits["cpu"]
+		if !ok || limit == nil {
+			return []string{}
+		}
+		text := strings.TrimSpace(fmt.Sprint(limit))
+		m := cpuQuantity.FindStringSubmatch(text)
+		if m == nil {
+			return nil
+		}
+		v, err := strconv.ParseFloat(m[1], 64)
+		if err != nil {
+			return nil
+		}
+		if m[2] == "" {
+			v *= 1000
+		}
+		if v <= 1000 {
+			return []string{"limits.cpu=" + text + " and no ZTUNNEL_WORKER_THREADS: one worker thread from 1.31 (two before)"}
+		}
+		return []string{}
+	}
+	return []string{}
 }
 
 // istioCacertsIncomplete: istiod 1.26.1 / 1.27 refuses to start on a partial plug-in CA bundle in

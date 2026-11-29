@@ -4,15 +4,12 @@
     "severity": "LOW",
     "title": "JSON access logs no longer emit keys in a stable order",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the encoding is a meshConfig value; how the logs are consumed is not on the cluster"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "ConfigMap",
-      "target": "keys[]",
-      "value": "^mesh$",
-      "objectName": "^istio(-[a-z0-9-]+)?$"
+      "objectName": "^istio(-[a-z0-9-]+)?$",
+      "target": "istioMesh.accessLogEncoding",
+      "value": "^JSON$",
+      "reason": "the agent (0.4.179) reads meshConfig.accessLogEncoding as its enum token; how the logs are consumed is not on the cluster"
     },
     "quote": "**Removed** JSON access logs no longer emit keys in a stable ordering awaiting fix https://github.com/envoyproxy/envoy/issues/34420.",
     "remediation": "Log pipelines that parse `accessLogEncoding: JSON` lines by position (or diff them textually) must parse them as JSON objects; key order varies between lines from 1.23.",
@@ -41,15 +38,12 @@
     "severity": "HIGH",
     "title": "The Stackdriver metrics/logs and OpenCensus tracer are removed from istiod's xDS generation",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "extension providers live inside the istio ConfigMap's mesh YAML, whose keys the projection keeps and whose contents it does not"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "ConfigMap",
-      "target": "keys[]",
-      "value": "^mesh$",
-      "objectName": "^istio(-[a-z0-9-]+)?$"
+      "objectName": "^istio(-[a-z0-9-]+)?$",
+      "target": "istioMesh.providerKinds[]",
+      "value": "^stackdriver$",
+      "reason": "the agent (0.4.179) lists every provider kind the mesh configures — extension providers and the defaultConfig.tracing tracer (never an address or a credential); a stackdriver one is the provider 1.23 stops rendering"
     },
     "quote": "**Removed** Istio Stackdriver metrics from XDS.",
     "remediation": "`stackdriver` extension providers (metrics and access logs) and the `opencensus` tracing provider are no longer rendered into proxy config at 1.23. Replace them in `meshConfig.extensionProviders` and in Telemetry resources with the `opentelemetry` / `prometheus` providers (Google Cloud Managed Prometheus and Cloud Trace both accept OTLP) before upgrading.",

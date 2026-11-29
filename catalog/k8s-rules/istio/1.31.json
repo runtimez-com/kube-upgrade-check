@@ -272,14 +272,16 @@
     "severity": "MEDIUM",
     "title": "ztunnel sizes its worker threads from its CPU limit or the node's cores instead of a flat 2",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "ZTUNNEL_WORKER_THREADS and the proxy concurrency are not read together with the CPU limit; the ztunnel DaemonSet is the subject"
-    },
-    "scope": {
-      "kind": "SPEC_PATH_MATCHES",
+      "kind": "CODED_CHECK",
       "objectKind": "DaemonSet",
-      "target": "containers[].image",
-      "value": "(^|/)(istio|istio-release|registry\\.istio\\.io/release)/ztunnel([:@]|$)"
+      "target": "istio-ztunnel-single-worker",
+      "reason": "reads the ztunnel container's resources.limits.cpu and env NAMES: a limit of one core or less without ZTUNNEL_WORKER_THREADS drops to one worker thread; a proxy concurrency set through ProxyConfig is not read, so such a ztunnel is named although it keeps its threads"
+    },
+    "gate": {
+      "kind": "IMAGE_REPOSITORY_PRESENT",
+      "objectKind": "DaemonSet",
+      "target": "/ztunnel",
+      "reason": "only an ambient (ztunnel) data plane is affected"
     },
     "quote": "ZTUNNEL_RESOURCE_CPU_LIMIT (set by the chart only when resources.limits.cpu is configured) is used directly as the worker-thread count.",
     "coversNotes": [
@@ -293,15 +295,12 @@
     "severity": "LOW",
     "title": "OpenTelemetry tracing exports only the requests the proxy decided to sample (Envoy 1.39)",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "each proxy's sampling percentage and which Telemetry or mesh default selects the OpenTelemetry provider are not joined; the mesh ConfigMaps (istio, istio-<revision>) that define an opentelemetry extension provider are the population — a mesh whose tracing uses zipkin, datadog or another tracer is not affected"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "ConfigMap",
       "objectName": "^istio(-[a-z0-9-]+)?$",
       "target": "istioMesh.extensionProviders[].type",
-      "value": "^opentelemetry$"
+      "value": "^opentelemetry$",
+      "reason": "the mesh ConfigMaps that define an opentelemetry extension provider are named; whether a Telemetry or the mesh default selects it, and each proxy's sampling percentage, are not joined — a mesh tracing with zipkin, datadog or another tracer is not affected"
     },
     "quote": "Configurations that previously relied on the tracer exporting spans in those cases may export fewer OTLP spans after upgrade.",
     "coversNotes": [
@@ -315,13 +314,17 @@
     "severity": "MEDIUM",
     "title": "From 1.31.3 unready pods selected by ServiceEntries and unhealthy WorkloadEntries are also sent to proxies as unhealthy endpoints",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "istiod's PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS / PILOT_SEND_UNHEALTHY_ENDPOINTS values and WorkloadEntry health are not projected; ServiceEntries that select pods or WorkloadEntries by workloadSelector are the population; health-checked WorkloadEntries selected by a Kubernetes Service are also affected but cannot be named from inventory (the verify command lists them)"
-    },
-    "scope": {
       "kind": "SPEC_FIELD_PRESENT",
       "objectKind": "ServiceEntry",
-      "target": "workloadSelector"
+      "target": "workloadSelector",
+      "reason": "ServiceEntries that select pods or WorkloadEntries by workloadSelector are named once istiod sends unhealthy endpoints (PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS unset or true); health-checked WorkloadEntries selected by a Kubernetes Service are also affected but cannot be named from inventory (the verify command lists them)"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment",
+      "target": "containers[].istioEnv",
+      "value": "^PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS=(1|t|T|TRUE|true|True|unset|other|fromRef)$",
+      "reason": "istiod omits unhealthy endpoints when PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS is false; a value it cannot parse falls back to the default (on), and one read from a ConfigMap or Secret is assumed on"
     },
     "quote": "With `PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS` enabled (the default), unready pods selected by ServiceEntries and unhealthy health-checked WorkloadEntries can now appear in endpoint discovery responses with unhealthy status.",
     "coversNotes": [

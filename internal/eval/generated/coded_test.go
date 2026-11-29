@@ -341,3 +341,64 @@ func TestTheCacertsCheckNamesAPartialBundleInEitherLayout(t *testing.T) {
 		t.Error("no keys projected: not judged")
 	}
 }
+
+func TestIstioImplicitZipkinCodedCheck(t *testing.T) {
+	mesh := func(fields map[string]any) map[string]any {
+		m := map[string]any{"extensionProviders": []any{}, "defaultTracingProviders": []any{}}
+		for k, v := range fields {
+			m[k] = v
+		}
+		return map[string]any{"istioMesh": m}
+	}
+	cases := []struct {
+		name string
+		spec map[string]any
+		hit  bool
+		nilW bool
+	}{
+		{"no tracer named", mesh(map[string]any{"enableTracing": true}), true, false},
+		{"tracing off", mesh(map[string]any{"enableTracing": false}), false, false},
+		{"legacy tracer", mesh(map[string]any{"enableTracing": true, "legacyTracingType": "zipkin"}), false, false},
+		{"default provider", mesh(map[string]any{"enableTracing": true, "defaultTracingProviders": []any{"otel"}}), false, false},
+		{"tracing provider", mesh(map[string]any{"enableTracing": true, "extensionProviders": []any{map[string]any{"type": "zipkin"}}}), false, false},
+		{"a non-tracing provider does not count", mesh(map[string]any{"enableTracing": true, "extensionProviders": []any{map[string]any{"type": "envoyFileAccessLog"}}}), true, false},
+		{"older agent: no enableTracing", mesh(map[string]any{}), false, true},
+		{"not a mesh row", map[string]any{"keys": []any{"config"}}, false, true},
+	}
+	for _, tc := range cases {
+		got := istioImplicitZipkin(tc.spec)
+		if (got == nil) != tc.nilW || (len(got) > 0) != tc.hit {
+			t.Errorf("%s: got %#v", tc.name, got)
+		}
+	}
+}
+
+func TestIstioZtunnelSingleWorkerCodedCheck(t *testing.T) {
+	zt := func(cpu any, env ...string) map[string]any {
+		c := map[string]any{"image": "docker.io/istio/ztunnel:1.30.2"}
+		if cpu != nil {
+			c["resources"] = map[string]any{"limits": map[string]any{"cpu": cpu}}
+		}
+		e := []any{}
+		for _, n := range env {
+			e = append(e, map[string]any{"name": n})
+		}
+		c["env"] = e
+		return map[string]any{"containers": []any{c}}
+	}
+	for _, cpu := range []string{"1", "1000m", "500m", "0.5"} {
+		if got := istioZtunnelSingleWorker(zt(cpu)); len(got) != 1 {
+			t.Errorf("limit %s: got %#v", cpu, got)
+		}
+	}
+	for name, spec := range map[string]map[string]any{"1500m": zt("1500m"), "2": zt("2"), "no limit": zt(nil),
+		"explicit threads": zt("1", "ZTUNNEL_WORKER_THREADS"),
+		"not ztunnel":      {"containers": []any{map[string]any{"image": "docker.io/istio/install-cni:1.30.2"}}}} {
+		if got := istioZtunnelSingleWorker(spec); got == nil || len(got) != 0 {
+			t.Errorf("%s: got %#v, want clean", name, got)
+		}
+	}
+	if got := istioZtunnelSingleWorker(zt("1e3m")); got != nil {
+		t.Errorf("unreadable quantity: got %#v, want unjudged", got)
+	}
+}
