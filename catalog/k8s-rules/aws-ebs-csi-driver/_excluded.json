@@ -1068,5 +1068,30 @@
   "version": "1.67",
   "note": "Upgrade base images and sidecar images.",
   "reason": "security patch release (CVE fixes in the driver or sidecar images); the upgrade itself is the action"
+ },
+ {
+  "version": "1.68",
+  "note": "Added ALPHA controller volume health monitoring based on EC2 volume status checks. This",
+  "reason": "additive: a new option/feature/metric/StorageClass parameter that nothing breaks by not using (opt-in sidecars.healthMonitor.enabled, default false; needs Kubernetes 1.37+ and the CSIVolumeHealth feature gate on kube-apiserver)"
+ },
+ {
+  "version": "1.68",
+  "note": "Install a ValidatingAdmissionPolicy by default to restrict the node pod's edits to only",
+  "reason": "Helm chart / Kustomize default change; an install that sets its own values keeps them — and a tightening, not a break: chart 2.68.0 installs VAP ebs-csi-node (failurePolicy Fail, Deny) only on Kubernetes >= 1.30 and only when node.serviceAccount.disableMutation is false; the kustomize base (deploy/kubernetes/base) installs it unconditionally, matching any *:ebs-csi-node-sa, so `kubectl apply -k` needs Kubernetes >= 1.30 for that resource. It denies every Node write by the node service account except an UPDATE on its own Node that removes ebs.csi.aws.com/agent-not-ready, which is the only Node write the node plugin makes (node.go:1048-1066 JSON patch; the metadata labeler that patches Node labels runs under the controller service account). It reads the token's authentication.kubernetes.io/node-name extra (ServiceAccountTokenPodNodeInfo: beta default-on 1.30, GA locked 1.32), so the removal is denied chiefly on a 1.30/1.31 cluster with that gate disabled, or under a Node-mutating webhook / a token not bound to a pod — the node then keeps the taint, which the post-deploy rule wrs-addon-aws-ebs-csi-driver-node-without-driver (tainted arm, Linux nodes) already reports"
+ },
+ {
+  "version": "1.68",
+  "note": "Fixed additionalDaemonSets ignoring false and 0 values.",
+  "reason": "Helm chart / Kustomize default change; an install that sets its own values keeps them (#3046; its cherry-pick #3052 is already listed and excluded under 1.67, chart 2.67.1; relisted in the v1.68.0 entry)"
+ },
+ {
+  "version": "1.68",
+  "note": "Fix alpha Windows hostprocess support when deployed using Helm",
+  "reason": "Windows-node behaviour fix/feature; nothing to change (Windows-only, #3126: alpha node.windowsHostProcess Helm rendering plus the Windows mounter treating a missing or unmounted path as no device)"
+ },
+ {
+  "version": "1.68",
+  "note": "CVE-2026-108472 (High) in xfsprogs",
+  "reason": "security patch release (CVE fixes in the driver or sidecar images); the upgrade itself is the action (v1.68.1 also lists glibc and Go net/http CVEs; no upgrade-immediately note, unlike CVE-2026-111943)"
  }
 ]
