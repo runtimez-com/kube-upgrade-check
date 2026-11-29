@@ -1203,5 +1203,655 @@
     "version": "1.31",
     "note": "Envoy 1.39.0 incompatible (tls_inspector)",
     "reason": "rejects only ClientHellos outside TLS 1.0–1.3 (SSLv3 or malformed versions), which no supported client sends"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.7/1.31.3 (52073)",
+    "reason": "opt-in on the 1.30 and 1.31 lines (PILOT_NODE_UNTAINT_CHECK_ZTUNNEL defaults to false at pilot/pkg/features/pilot.go:187@1.31.4) and only with the untaint controller on; the 1.32.0 default flip is rtz-istio-1.32-node-untaint-waits-for-ztunnel"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.8/1.31.4 (61450)",
+    "reason": "istiod no longer panics when outlierDetection is applied to a DNS-proxying wildcard cluster; a config that crashed istiod now applies, nothing that worked stops working"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.8/1.31.4 (61890)",
+    "reason": "the istio-cni chart now honours istioOwnedCNIConfigFileName, restarts istio-cni on a config change and cleans up on uninstall; an install that never set the value keeps the default file, one that set it gets the file it asked for"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.8/1.31.4 (62485)",
+    "reason": "an istiod/ztunnel internal fix (push computation, caching, leak or race); no configuration changes meaning and nothing that worked stops working"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.8/1.31.4 (ambient-authz-nil-crash)",
+    "reason": "an empty `to`/`from` entry crash-looped istiod in ambient mode until removed, so no working mesh carries one; it now applies with the sidecar semantics (empty operation / source)"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.8/1.31.4 (cni-delete-ns-gone)",
+    "reason": "an istiod/ztunnel internal fix (push computation, caching, leak or race); no configuration changes meaning and nothing that worked stops working"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.31.4 (configmap-credential-push)",
+    "reason": "undoes a 1.31.0 push-scope regression (a CA ConfigMap change pushed CDS/LDS/RDS/NDS to every proxy); such changes trigger SDS pushes only again, the generated config is the same"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.8/1.31.4 (endpointslice-metadata-only-push)",
+    "reason": "an istiod/ztunnel internal fix (push computation, caching, leak or race); no configuration changes meaning and nothing that worked stops working"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.31.4 (ewgw-auto-passthrough)",
+    "reason": "adds AUTO_PASSTHROUGH listeners to ambient east-west gateways, only with AMBIENT_ENABLE_MULTI_NETWORK on; an east-west gateway serving HBONE keeps serving it"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.7/1.31.3 (fix-bug-report-duration)",
+    "reason": "an istioctl change; nothing on the cluster changes and no object can be checked"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.8/1.31.4 (istiod-taint-name-toleration)",
+    "reason": "istiod now also tolerates a custom taint.name, so it can schedule onto nodes it could not; nothing else changes"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.8/1.31.4 (jwks-refresh-validate-format)",
+    "reason": "the background JWKS refresh now applies the shape check the first fetch already applied; a jwksUri that serves a real JWKS is unaffected, and one that does not was already rejected on its first fetch"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.8/1.31.4 (needspush-istio-io-values)",
+    "reason": "an istiod/ztunnel internal fix (push computation, caching, leak or race); no configuration changes meaning and nothing that worked stops working"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.7/1.31.3 (renew-expired-self-signed-ca)",
+    "reason": "istiod renews an expired self-signed root with its existing key instead of failing to start; an istiod with a valid root is unaffected"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.8/1.31.4 (tproxy-syn-stale-conntrack)",
+    "reason": "a new connection reusing a stale conntrack 4-tuple now goes through the sidecar like every other connection; the bypass was never a configured path, so nothing meant to work stops"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.8/1.31.4 (waypoint-crossns-targetref-telemetry)",
+    "reason": "a regression fix: a Telemetry in the waypoint's namespace selected by targetRefs/selector applies again to the cross-namespace Services the waypoint serves; the logs, metrics and traces it configures come back as configured"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.8/1.31.4 (xds-cluster-binding)",
+    "reason": "istiod now refuses a proxy whose node-metadata CLUSTER_ID differs from the cluster its token was validated against (pilot/pkg/xds/auth.go, a7e01cecad). A legitimate proxy's CLUSTER_ID is that cluster: KubeJWTAuthenticator.getKubeClient returns the cluster it validated against, and cluster aliases are rewritten into the metadata (pilot/pkg/xds/ads.go:250@1.32.0) before the check (:265); only a proxy claiming another cluster is refused"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.8/1.31.4 (xds-debug-malformed-resource-name)",
+    "reason": "an istio.io/debug xDS request with a malformed resource name crashed istiod; it is now refused with InvalidArgument and well-formed debug requests are answered as before"
+  },
+  {
+    "version": "1.31",
+    "note": "Patch 1.30.8/1.31.4 (ztunnel-traceparent-panic)",
+    "reason": "a malformed traceparent header crashed ztunnel's HBONE connection; it is now ignored and a new trace ID generated, well-formed headers propagate as before"
+  },
+  {
+    "version": "1.31",
+    "note": "ztunnel 1.29.10/1.30.7/1.31.3 (#2193/#2192/#2191)",
+    "reason": "a dependency bump (rustls-webpki); no setting changes meaning and nothing that worked stops working"
+  },
+  {
+    "version": "1.31",
+    "note": "ztunnel 1.30.8/1.31.4 (#2223/#2224)",
+    "reason": "a ztunnel-internal change (performance, connection handling, state bookkeeping or code structure); no setting changes meaning and nothing that worked stops working"
+  },
+  {
+    "version": "1.31",
+    "note": "ztunnel 1.30.8/1.31.4 (#2238/#2239)",
+    "reason": "the ztunnel side of ztunnel-traceparent-panic: a malformed traceparent is rejected instead of crashing the connection; well-formed headers are parsed as before"
+  },
+  {
+    "version": "1.32",
+    "note": "Kubernetes API requests now have client-side timeouts",
+    "reason": "covered by the coded check rtz-istio-kube-client-deadlines (IstioUpgradeChecks.kubeClientDeadlines); the same kube-client-deadlines.yaml shipped at 1.29.9/1.30.6/1.31.2 and carriesFix counts 1.32.0 as carrying it"
+  },
+  {
+    "version": "1.32",
+    "note": "Unhealthy endpoints from pods and WorkloadEntries",
+    "reason": "the same unhealthy-workload-endpoints.yaml shipped at 1.31.3; rtz-istio-1.31-unhealthy-endpoints-serviceentry-workloadentry (introducedIn 1.31.3) speaks for it in every hop that reaches 1.32.0"
+  },
+  {
+    "version": "1.32",
+    "note": "Removed (60235)",
+    "reason": "the charts set GOMAXPROCS from limits.cpu (resourceFieldRef, divisor 1); Go 1.25+ (istio builds with go 1.27) sets it from the same cgroup CPU limit, rounded up. Only a container limited to 1 CPU or less moves from 1 to Go's floor of 2, which changes no traffic behaviour"
+  },
+  {
+    "version": "1.32",
+    "note": "Behaviour change (oidc-sub-claim-panic)",
+    "reason": "same change as the 1.29.9/1.30.6/1.31.2 patch note: istiod no longer panics on a token with a malformed sub, well-formed service-account tokens are accepted as before"
+  },
+  {
+    "version": "1.32",
+    "note": "Behaviour change (validate-http-status-range)",
+    "reason": "Envoy already refused status 600 in these fields (it accepts 200–599, per the note), so a VirtualService carrying it never served; it is now refused at apply instead of NACKed by every proxy"
+  },
+  {
+    "version": "1.32",
+    "note": "Behaviour change (xds-debug-malformed-resource-name)",
+    "reason": "same change as the 1.30.8/1.31.4 patch note: a malformed istio.io/debug request is refused with InvalidArgument instead of crashing istiod"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (49950-native-prometheus-histograms)",
+    "reason": "pilot-agent passes native protobuf histograms through only when a scraper asks for that format; the text/OpenMetrics scrape path is byte-for-byte unchanged"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (49950-native-prometheus-histograms #2)",
+    "reason": "adds a pilot-agent counter; existing metric names and labels keep their meaning"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (60552)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (PILOT_ENABLE_HEADLESS_FILTER_CHAIN_LISTENER, off by default)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (60609)",
+    "reason": "fixes ingress-gateway routing to sidecar pods with ambient multi-network on; traffic that failed now routes"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (60618)",
+    "reason": "Gateway API OPTIONAL_MUTUAL listeners get their client CA authorised like MUTUAL; a listener stuck WARMING now serves"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (60666)",
+    "reason": "a CIDR ServiceEntry no longer generates a wildcard listener on a reserved proxy port; sidecars that failed to start now start"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (60723)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (istiod terminationGracePeriodSeconds, default 30s as before)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (60774)",
+    "reason": "the webhook caBundle now comes from the CA co-located with the serving cert istiod actually serves when both exist; webhook calls that failed TLS against a mismatched caBundle now succeed, nothing that worked stops"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (60828)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (DestinationRule outlierDetectionHttpErrorCodes; unset counts 5xx as before)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (61012)",
+    "reason": "experimental Gateway API XBackend support; nothing changes without that x-k8s CRD and objects of it"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (61016)",
+    "reason": "the gateway chart's NetworkPolicy is off by default (networkPolicy.enabled: false, manifests/charts/gateway/values.yaml@1.32.0); with it on, the upgrade replaces the policy under a name without the revision"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (61038)",
+    "reason": "fixes the NDS name table for headless Services split across EndpointSlices; per-pod hostnames that returned NXDOMAIN on remote clusters now resolve"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (61126)",
+    "reason": "corrects a status message on HTTP-only DENY policies in ambient; enforcement is unchanged"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (61343)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (WORKLOAD_IDENTITY_SOCKET_TIMEOUT, default 0s keeps the single check)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (61563)",
+    "reason": "adds logging and a counter for mesh-config load failures; the loaded config is unchanged"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (61602)",
+    "reason": "the CNI agent no longer panics on an invalid pod IP in status; such addresses are logged and skipped"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (61618)",
+    "reason": "a Gateway with an HBONE listener is no longer sent to sidecars as an mTLS gateway; a fix"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (61857)",
+    "reason": "istiod no longer crash-loops on a multi-locality DNS ServiceEntry combined with failoverPriority; a config that crashed istiod now applies"
+  },
+  {
+    "version": "1.32",
+    "note": "Change edited after 1.31.4 (62522-internal-listener-source-ip)",
+    "reason": "same change as Patch 1.30.8/1.31.4 (62522-internal-listener-source-ip), covered by rtz-istio-1.31-authz-ipblocks-match-client-ip in every hop reaching 1.32.0; the 1.32.0 copy only adds the GHSA-9gqj-583v-mpqp advisory"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (adsz-watches-summary)",
+    "reason": "a debug endpoint (/debug/adsz) gains a summary; nothing in a mesh changes"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (agentgateway-gwapi-client-certificate-tls)",
+    "reason": "adds client-certificate TLS for agentgateway Gateways; nothing changes unless those fields are set"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (agw-l4-route-conflict-resolution)",
+    "reason": "agentgateway only: of several TCPRoutes/TLSRoutes on one listener the oldest now wins, per Gateway API conflict rules; the winner used to be arbitrary, so no configuration could rely on it"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (ambient-ipset-cleanup)",
+    "reason": "an istiod/ztunnel internal fix (push computation, caching, leak or race); no configuration changes meaning and nothing that worked stops working"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (ambient-kubernetes-service-local)",
+    "reason": "kubernetes.default is always cluster-local in ambient multi-network; sharing one cluster's API server Service across clusters was never a working configuration"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (ambient-tls-proxy-http-metrics)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (AMBIENT_ENABLE_TLS_PROXY_HTTP_METRICS with AMBIENT_ENABLE_MULTI_NETWORK)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change edited after 1.31.4 (authz-authority-case-insensitive)",
+    "reason": "same change as Patch 1.30.8/1.31.4 (authz-authority-case-insensitive), covered by rtz-istio-1.31-authz-host-condition-case-insensitive in every hop reaching 1.32.0; the 1.32.0 copy only revises the CVSS score"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (backend-utilization-lb)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (a new DestinationRule backendUtilization load-balancer policy)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (base-validation-failure-policy)",
+    "reason": "an istioctl change; nothing on the cluster changes and no object can be checked"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (bug-report-filter-validation)",
+    "reason": "an istioctl change; nothing on the cluster changes and no object can be checked"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (cni-ambient-operator-values)",
+    "reason": "an istioctl change; nothing on the cluster changes and no object can be checked"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (cni-daemonset-annotations)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (istio-cni daemonSetAnnotations)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (default-inbound-http-retry-policy)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (meshConfig defaultInboundHttpRetryPolicy; unset keeps 2 attempts on reset-before-request)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (delta-xds-reconnect-memory)",
+    "reason": "an istiod/ztunnel internal fix (push computation, caching, leak or race); no configuration changes meaning and nothing that worked stops working"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (disable-self-signed-ca)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (PILOT_DISABLE_SELF_SIGNED_CA, default false)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (envoyfilter-merge-config-cache)",
+    "reason": "an istiod/ztunnel internal fix (push computation, caching, leak or race); no configuration changes meaning and nothing that worked stops working"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (envoyfilter-transport-socket-match)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (EnvoyFilter filterChain transportSocket match)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (failure-percentage-threshold)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (DestinationRule outlierDetection failurePercentageThreshold)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (gateway-alpn-protocols)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (Gateway alpnProtocols)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (gateway-ecdh-curves)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (Gateway ecdhCurves)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (gateway-network-gateway-nodeport)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (a nodePort per network-gateway port)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (gateway-virtualservice-push-scoping)",
+    "reason": "istiod pushes a VirtualService change only to the gateways it is bound to; gateways it is not bound to never served it, so their config is unchanged"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (grpc-rds-push-filter)",
+    "reason": "an istiod/ztunnel internal fix (push computation, caching, leak or race); no configuration changes meaning and nothing that worked stops working"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (hbone-stream-leak)",
+    "reason": "an istiod/ztunnel internal fix (push computation, caching, leak or race); no configuration changes meaning and nothing that worked stops working"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (istioctl-analyze-mesh-config-file-error)",
+    "reason": "an istioctl change; nothing on the cluster changes and no object can be checked"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (istioctl-set-missing-values)",
+    "reason": "an istioctl change; nothing on the cluster changes and no object can be checked"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (jwt-required-multi-token)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (RequestAuthentication jwtRules[].presence, default OPTIONAL)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (kiali-update-v2.34)",
+    "reason": "the Kiali sample addon's version; not part of an Istio install"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (krt-nested-collection-swap)",
+    "reason": "an istiod/ztunnel internal fix (push computation, caching, leak or race); no configuration changes meaning and nothing that worked stops working"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (rds-cache-early-check)",
+    "reason": "an RDS cache-key change: some DestinationRule edits now cause an extra push; the generated routes are unchanged (the note: \"This does not affect correctness\")"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (revision-label-precedence)",
+    "reason": "adds an optional setting that defaults to the existing behaviour; nothing changes unless it is set (sidecarInjectorWebhook.revisionLabelPrecedence, default namespace)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (sds-subject-access-review-groups)",
+    "reason": "group RoleBindings granting a gateway Secret access are now honoured; access only widens to what RBAC already grants"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (sidecar-xfcc)",
+    "reason": "sidecars now add the x-forwarded-client-cert header that was missing on traffic arriving over HBONE (a8a82c1406); an app reading XFCC gets the caller identity, nothing that worked stops working"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (updateMinK8sto1.33)",
+    "reason": "the minimum Kubernetes version is the catalog's support window (istio.json supportWindows 1.32: minK8s 1.33), which decides the K8S_SUPPORT hop; there is no per-object check"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (virtualservice-kubernetes-gateway-analyze)",
+    "reason": "an istioctl change; nothing on the cluster changes and no object can be checked"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (wasm-ssrf-redirect-dial-context)",
+    "reason": "Wasm module fetches now refuse link-local addresses (169.254.0.0/16 and IPv6 link-local, where cloud metadata lives) on the request and every redirect; a module registry is not served from a link-local address, and BLOCKED_CIDRS_IN_WASM_FETCH is empty by default (pilot/pkg/features/pilot.go@1.32.0)"
+  },
+  {
+    "version": "1.32",
+    "note": "Change (waypoint-targetref-remote-jwks)",
+    "reason": "waypoints now receive remote JWKS clusters for a RequestAuthentication with a service targetRef; requests that failed JWT validation now validate"
+  },
+  {
+    "version": "1.32",
+    "note": "Change edited after 1.31.4 (ztunnel-traceparent-panic)",
+    "reason": "same change as Patch 1.30.8/1.31.4 (ztunnel-traceparent-panic); the 1.32.0 copy only moves the advisory link"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 incompatible (build)",
+    "reason": "how Envoy itself is built; Istio ships the built proxy, so nothing in a mesh changes"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 incompatible (build #2)",
+    "reason": "how Envoy itself is built; Istio ships the built proxy, so nothing in a mesh changes"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 incompatible (build #3)",
+    "reason": "how Envoy itself is built; Istio ships the built proxy, so nothing in a mesh changes"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 incompatible (build #4)",
+    "reason": "how Envoy itself is built; Istio ships the built proxy, so nothing in a mesh changes"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 incompatible (tls)",
+    "reason": "how Envoy itself is built; Istio ships the built proxy, so nothing in a mesh changes"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 incompatible (dynamic_modules)",
+    "reason": "a filter or feature Istio never configures; only a hand-written EnvoyFilter could use it"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 incompatible (dynamic_modules #2)",
+    "reason": "a filter or feature Istio never configures; only a hand-written EnvoyFilter could use it"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 incompatible (dynamic_modules #3)",
+    "reason": "a filter or feature Istio never configures; only a hand-written EnvoyFilter could use it"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 incompatible (mcp_router)",
+    "reason": "a filter or feature Istio never configures; only a hand-written EnvoyFilter could use it"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 incompatible (vhds)",
+    "reason": "a filter or feature Istio never configures; only a hand-written EnvoyFilter could use it (Istio serves routes over RDS, never on-demand VHDS)"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (build)",
+    "reason": "Debian bullseye .deb packaging of Envoy; Istio ships its own proxy image, so nothing in a mesh changes"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (build #2)",
+    "reason": "a contrib extension (Intel DLB connection balancer) that Istio's proxy build does not include; no mesh configuration can name it"
+  },
+  {
+    "version": "1.32",
+    "note": "ztunnel 1.32.0 (#1918)",
+    "reason": "ztunnel's DNS proxy now resolves per-pod hostnames of headless Services from its own workload state; the answers are the pods' IPs, as kube-dns gives"
+  },
+  {
+    "version": "1.32",
+    "note": "ztunnel 1.32.0 (#2045)",
+    "reason": "ztunnel repository housekeeping (dependabot); nothing in a mesh changes"
+  },
+  {
+    "version": "1.32",
+    "note": "ztunnel 1.32.0 (#2046)",
+    "reason": "ztunnel repository housekeeping (docs); nothing in a mesh changes"
+  },
+  {
+    "version": "1.32",
+    "note": "ztunnel 1.32.0 (#2067)",
+    "reason": "a ztunnel-internal change (performance, connection handling, state bookkeeping or code structure); no setting changes meaning and nothing that worked stops working"
+  },
+  {
+    "version": "1.32",
+    "note": "ztunnel 1.32.0 (#2142/#2209)",
+    "reason": "ztunnel now retries an outbound connect that failed because mesh state had not converged (no healthy upstream, no destination, no service) with 100ms–2s backoff, preferring untried endpoints; other errors stay terminal. A connection that was torn down at once is retried instead; no setting changes meaning"
+  },
+  {
+    "version": "1.32",
+    "note": "ztunnel 1.32.0 (#2171)",
+    "reason": "replaces the archived rustls-pemfile crate for PEM parsing; the cert, control and CRL parsers read the same files"
+  },
+  {
+    "version": "1.32",
+    "note": "ztunnel 1.32.0 (#2202)",
+    "reason": "ztunnel reports an HBONE teardown (ping timeout, CRL revocation) to the proxied connection as a reset instead of a clean close and names the cause in the access log; no setting changes meaning"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (ext_authz)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (ext_proc)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (generic_proxy)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (http2)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (http)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (matching)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (oauth2)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (on_demand)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (on_demand #2)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (original_dst)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (quic)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (quic #2)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (quic #3)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (quic #4)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (quic #5)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (quic #6)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (rbac)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (server)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (tcp_proxy)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (tls)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (tracing)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (upstream)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (uri_template)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (wasm)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (websocket)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
+  },
+  {
+    "version": "1.32",
+    "note": "Envoy 1.40.0 removed (websocket #2)",
+    "reason": "removes a runtime guard that had already defaulted to the new behaviour for at least one Envoy release (RUNTIME_GUARD in source/common/runtime/runtime_features.cc at envoy@fc88d015, the Envoy 1.39 Istio 1.31.0 bundles); only a proxy that set the guard to false (ProxyConfig runtimeValues or an EnvoyFilter) loses its opt-out"
   }
 ]
