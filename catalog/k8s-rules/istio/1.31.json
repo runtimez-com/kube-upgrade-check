@@ -322,7 +322,7 @@
     "title": "From 1.31.3 unready pods selected by ServiceEntries and unhealthy WorkloadEntries are also sent to proxies as unhealthy endpoints",
     "detection": {
       "kind": "NOT_DETECTABLE",
-      "reason": "istiod's PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS / PILOT_SEND_UNHEALTHY_ENDPOINTS values and WorkloadEntry health are not projected; ServiceEntries that select pods or WorkloadEntries by workloadSelector are the population"
+      "reason": "istiod's PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS / PILOT_SEND_UNHEALTHY_ENDPOINTS values and WorkloadEntry health are not projected; ServiceEntries that select pods or WorkloadEntries by workloadSelector are the population; health-checked WorkloadEntries selected by a Kubernetes Service are also affected but cannot be named from inventory (the verify command lists them)"
     },
     "scope": {
       "kind": "SPEC_FIELD_PRESENT",
@@ -358,7 +358,7 @@
       "reason": "only an ambient (ztunnel) data plane is affected; a sidecar-only mesh has nothing to do"
     },
     "quote": "**Fixed** `AuthorizationPolicy` `ipBlocks` and `notIpBlocks` matching on waypoint and sidecar HBONE internal listeners to use the downstream client's direct remote IP address instead of the internal Envoy address.",
-    "remediation": "On a waypoint, or a sidecar receiving HBONE traffic, these fields used to be compared with Envoy's internal listener address, so a DENY rule on them never matched (it failed open) and an ALLOW rule matched only that internal address. From 1.30.8 / 1.31.4 they see the real client IP: DENY rules start denying, and an ALLOW rule written around the old address stops admitting traffic. Before upgrading, check every such policy lists the client CIDRs you mean; remember ipBlocks is the direct peer, so traffic through another proxy shows that proxy's IP (use remoteIpBlocks for X-Forwarded-For).",
+    "remediation": "On a waypoint, or a sidecar receiving HBONE traffic, these fields were compared with Envoy's internal listener address, which is not an IP, so they never matched a client: a DENY on ipBlocks or source.ip never denied (failed open), an ALLOW on ipBlocks admitted no one, and notIpBlocks matched every client. From 1.30.8 / 1.31.4 they see the real client IP: DENY rules start denying, ALLOW ipBlocks rules start admitting the listed CIDRs, and notIpBlocks rules stop matching them. Before upgrading, check every such policy lists the client CIDRs you mean; remember ipBlocks is the direct peer, so traffic through another proxy shows that proxy's IP (use remoteIpBlocks for X-Forwarded-For).",
     "verifyCommand": "kubectl get authorizationpolicies.security.istio.io -A -o json | jq -r '.items[] | select([.spec.rules[]? | (.from[]?.source | (.ipBlocks // [])[], (.notIpBlocks // [])[]), (.when[]? | select(.key == \"source.ip\") | .key)] | length != 0) | .metadata.namespace + \"/\" + .metadata.name + \" action=\" + (.spec.action // \"ALLOW\") + \" targetRefs=\" + ((.spec.targetRefs // []) | map(.kind + \"/\" + .name) | join(\",\"))'  # each policy here starts matching the real client IP on waypoints and HBONE sidecars",
     "introducedIn": [
       "1.30.8",
@@ -386,7 +386,7 @@
       "reason": "only an ambient (ztunnel) data plane is affected; a sidecar-only mesh has nothing to do"
     },
     "quote": "so a STRICT port on a workload whose top-level mode was `PERMISSIVE` or `DISABLE`, in a namespace with no STRICT policy and under a mesh-wide `STRICT` `PeerAuthentication`, was wrongly skipped and plaintext traffic could reach it.",
-    "remediation": "In ambient mode that port accepted plaintext despite its STRICT setting. From 1.30.8 / 1.31.4 it requires mTLS, so plaintext clients of that port (callers outside the mesh, or probes that do not go through ztunnel) are refused. Before upgrading, move those callers into the mesh or set the port to PERMISSIVE if plaintext is intended.",
+    "remediation": "In ambient mode that port accepted plaintext despite its STRICT setting. From 1.30.8 / 1.31.4 it requires mTLS, so plaintext clients of that port (plaintext callers outside the mesh, such as a pod not enrolled in ambient or a node-local agent; kubelet probes stay exempt) are refused. Before upgrading, move those callers into the mesh or set the port to PERMISSIVE if plaintext is intended.",
     "verifyCommand": "kubectl get peerauthentications.security.istio.io -A -o json | jq -r '.items[] | select((.spec.mtls.mode // \"\") | test(\"^(PERMISSIVE|DISABLE)$\")) | select([.spec.portLevelMtls // {} | to_entries[] | select(.value.mode == \"STRICT\")] | length != 0) | .metadata.namespace + \"/\" + .metadata.name + \" mode=\" + .spec.mtls.mode + \" strictPorts=\" + ([.spec.portLevelMtls | to_entries[] | select(.value.mode == \"STRICT\") | .key] | join(\",\"))'  # with a mesh-wide STRICT policy and no STRICT one in that namespace, these ports start refusing plaintext",
     "introducedIn": [
       "1.30.8",
@@ -440,21 +440,24 @@
     "title": "Istio images drop the emSign ECC Root CA - G3, and istiod, pilot-agent and ztunnel reject chains through the compromised eMudhra intermediates (ISTIO-SECURITY-2026-008)",
     "detection": {
       "kind": "NOT_DETECTABLE",
-      "reason": "which external servers present an eMudhra/emSign chain is not known; sidecars, gateways and istiod (the Istio proxyv2 and pilot images) are the population"
+      "reason": "which external servers present an eMudhra/emSign chain is not known; sidecars, gateways, istiod and ztunnel (the Istio proxyv2, pilot and ztunnel images) are the population"
     },
     "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "Pod",
       "target": "containers[].image",
-      "value": "(^|/)(proxyv2|pilot)([:@]|$)"
+      "value": "(^|/)(proxyv2|pilot|ztunnel)([:@]|$)"
     },
     "quote": "**Updated** the `distroless` images to a `cgr.dev/chainguard/static` base with the latest CA bundle, which removes `emSign ECC Root CA - G3` following the compromise of eMudhra intermediate CA keys.",
     "remediation": "ISTIO-SECURITY-2026-008 (published unscored): from 1.29.10 / 1.30.7 / 1.31.3 both the ubuntu-based and the distroless images remove emSign ECC Root CA - G3 from their CA bundle, and istiod, istioctl and pilot-agent (Go 1.26.10 on 1.30/1.31) and ztunnel (rustls-webpki 0.103.16) reject any chain containing the eight compromised eMudhra intermediates. Mesh mTLS is unaffected. What breaks is trust taken from the image's public bundle: a DestinationRule tls.mode SIMPLE without caCertificates/credentialName (egress to an external HTTPS service through a ServiceEntry), a RequestAuthentication jwksUri, or XDS_ROOT_CA=SYSTEM. If such a server chains to emSign/eMudhra, have it reissued under another CA before upgrading; pinning caCertificates does not help for Go and ztunnel, which reject the intermediates regardless of roots.",
-    "verifyCommand": "kubectl get destinationrules.networking.istio.io -A -o json | jq -r '.items[] | select(.spec.trafficPolicy.tls.mode == \"SIMPLE\" and .spec.trafficPolicy.tls.caCertificates == null and .spec.trafficPolicy.tls.credentialName == null) | .metadata.namespace + \"/\" + .metadata.name + \" host=\" + .spec.host'; kubectl get requestauthentications.security.istio.io -A -o json | jq -r '.items[] | .metadata.namespace + \"/\" + .metadata.name + \" \" + ([.spec.jwtRules[]?.jwksUri // empty] | join(\",\"))'  # check each host's chain (openssl s_client -showcerts) for emSign or eMudhra",
+    "verifyCommand": "kubectl get destinationrules.networking.istio.io -A -o json | jq -r '.items[] | . as $dr | [$dr.spec.trafficPolicy, ($dr.spec.subsets[]?.trafficPolicy)] | map(select(. != null)) | [.[] | (.tls, .portLevelSettings[]?.tls)] | map(select(. != null and .mode == \"SIMPLE\" and .caCertificates == null and .credentialName == null)) | select(length != 0) | $dr.metadata.namespace + \"/\" + $dr.metadata.name + \" host=\" + $dr.spec.host'; kubectl get requestauthentications.security.istio.io -A -o json | jq -r '.items[] | .metadata.namespace + \"/\" + .metadata.name + \" \" + ([.spec.jwtRules[]?.jwksUri // empty] | join(\",\"))'  # check each host's chain (openssl s_client -showcerts) for emSign or eMudhra",
     "introducedIn": [
       "1.29.10",
       "1.30.7",
       "1.31.3"
+    ],
+    "coversNotes": [
+      "ztunnel 1.29.10/1.30.7/1.31.3 (#2193/#2192/#2191)"
     ]
   }
 ]

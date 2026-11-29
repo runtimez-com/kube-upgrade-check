@@ -8,7 +8,7 @@
       "objectKind": "Pod",
       "target": "traffic.sidecar.istio.io/includeOutboundPorts",
       "value": "^(?!\\*$)(?!\\s*$)(?!\\s*0*(?:6553[0-5]|655[0-2]\\d|65[0-4]\\d\\d|6[0-4]\\d{3}|[1-5]\\d{4}|\\d{1,4})\\s*(?:,\\s*0*(?:6553[0-5]|655[0-2]\\d|65[0-4]\\d\\d|6[0-4]\\d{3}|[1-5]\\d{4}|\\d{1,4})\\s*)*$)",
-      "reason": "the value is checked with the injector's own grammar (pkg/kube/inject/validate.go@1.32.0: \"*\", empty, or a comma list of 0–65535 each trimmed); only running pods are scanned, so a workload template not yet rolled out is not"
+      "reason": "the value is checked with the injector's own grammar (pkg/kube/inject/validate.go@1.32.0: \"*\", empty, or a comma list of 0–65535 each trimmed); only running pods are scanned, so a workload template not yet rolled out is not; a pod the injector skips (sidecar.istio.io/inject=false, an uninjected namespace) is admitted unchecked, so confirm the row has an istio-proxy container"
     },
     "quote": "A malformed value is now rejected at admission, consistent with the sibling traffic port annotations and the CNI redirect path.",
     "remediation": "From 1.32.0 the injection webhook validates this annotation (ValidateIncludeOutboundPorts) and answers a pod creation carrying a malformed value with a denial, so the next rollout, scale-up or reschedule of that workload creates no pods. Fix the value in the workload template before upgrading: \"*\" or a comma-separated list of port numbers, with no empty entries.",
@@ -44,13 +44,13 @@
       "reason": "ProxyConfig is not collected by the agent"
     },
     "quote": "**Added** support for applying `ProxyConfig` resources with workload selectors in the mesh root namespace to matching workloads across all namespaces. A matching workload-scoped `ProxyConfig` in the workload's own namespace takes precedence over the root namespace configuration.",
-    "remediation": "Up to 1.31 a selector ProxyConfig in the root namespace (istio-system unless meshConfig.rootNamespace says otherwise) applied only to workloads in that namespace (pilot/pkg/model/proxy_config.go, 92b3ceedee). From 1.32.0 its concurrency, environmentVariables and image settings reach every workload in the mesh whose labels match, unless that workload's own namespace has a matching ProxyConfig. Before upgrading, narrow each such selector to the workloads you mean, or move the ProxyConfig into the namespace it was written for. Proxies pick it up at their next restart.",
+    "remediation": "Up to 1.31 a selector ProxyConfig in the root namespace (istio-system unless meshConfig.rootNamespace says otherwise) applied only to workloads in that namespace (pilot/pkg/model/proxy_config.go, 92b3ceedee). From 1.32.0 its concurrency, environmentVariables and image settings reach every workload in the mesh whose labels match; a matching ProxyConfig in the workload's own namespace wins only for the fields it sets (environmentVariables merge key by key), so the root one's other fields still apply. Before upgrading, narrow each such selector to the workloads you mean, or move the ProxyConfig into the namespace it was written for. Proxies pick it up at their next restart.",
     "verifyCommand": "kubectl get proxyconfigs.networking.istio.io -n istio-system -o json | jq -r '.items[] | select(.spec.selector != null) | .metadata.name + \" selector=\" + (.spec.selector.matchLabels | tostring)'  # each row starts applying mesh-wide; use the mesh root namespace if it is not istio-system"
   },
   {
     "ruleId": "rtz-istio-1.32-openshift-profile-native-nftables",
     "severity": "MEDIUM",
-    "title": "The OpenShift platform profile turns on native nftables for istio-cni and istio-init",
+    "title": "The OpenShift platform profile turns on native nftables for istio-cni traffic redirection",
     "detection": {
       "kind": "NOT_DETECTABLE",
       "reason": "the Helm platform/profile an install used, and istio-cni's NATIVE_NFTABLES value, are not projected; the istio-cni DaemonSet is the subject"
@@ -63,7 +63,7 @@
     },
     "quote": "**Updated** the OpenShift platform profile to default `global.nativeNftables` to `true` for both sidecar and ambient mode installations. This can still be overridden by explicitly setting `global.nativeNftables=false`.",
     "remediation": "manifests/helm-profiles/platform-openshift.yaml gains `global.nativeNftables: true` at 1.32.0, so an OpenShift install that never set the value switches traffic redirection from iptables to native nftables on upgrade. Native nftables needs a working nft on every node (see rtz-istio-1.31-nftables-version-unpinned). Set global.nativeNftables=false explicitly to stay on iptables, or confirm the nodes' nftables before upgrading.",
-    "verifyCommand": "kubectl get configmap -n istio-system -l app=istio-cni -o json | jq -r '.items[].data.NATIVE_NFTABLES // \"unset\"'; kubectl get clusterversion version -o jsonpath='{.status.desired.version}' 2>/dev/null  # an OpenShift version printed with NATIVE_NFTABLES unset/false: 1.32 turns nftables on unless the value is set"
+    "verifyCommand": "kubectl get configmap -A -l app=istio-cni -o json | jq -r '.items[].data.NATIVE_NFTABLES // \"unset\"'; kubectl get clusterversion version -o jsonpath='{.status.desired.version}' 2>/dev/null  # an OpenShift version printed with NATIVE_NFTABLES unset/false: 1.32 turns nftables on unless the value is set"
   },
   {
     "ruleId": "rtz-istio-1.32-gateway-rbac-allow-filter-renamed",
@@ -89,7 +89,7 @@
     "title": "VirtualService validation now checks every gateway name — an invalid one after a namespace-less entry is rejected on apply",
     "detection": {
       "kind": "NOT_DETECTABLE",
-      "reason": "gateways[] is projected but the name grammar (istio validateGatewayNames) is not restated as a regex; VirtualServices that list more than one gateway are the population"
+      "reason": "gateways[] is projected but the name grammar (istio validateGatewayNames) is not restated as a regex; VirtualServices with a namespace/name gateway entry are the population (the bug skipped entries listed after a namespace-less one such as mesh)"
     },
     "scope": {
       "kind": "SPEC_PATH_MATCHES",
@@ -134,7 +134,7 @@
       "value": "^envoy\\.filters\\.http\\.local_ratelimit$"
     },
     "quote": "Fixed a bug in the local rate limiter where an exhausted ``shadow_mode: true`` descriptor would short-circuit descriptor evaluation and prevent the remaining enforced descriptors and the default token bucket from being consumed. Requests that were previously allowed by this bypass may now be rate limited.",
-    "remediation": "Only local rate limits with a shadow_mode: true descriptor are affected. From 1.32.0 (Envoy 1.40) the enforced descriptors and the default bucket keep counting after a shadow descriptor runs out, so requests that slipped through can now get 429. Re-check those limits before upgrading; the runtime guard envoy.reloadable_features.local_ratelimit_shadow_mode_no_short_circuit=false (ProxyConfig runtimeValues) restores the old behaviour for a release.",
+    "remediation": "Only local rate limits with a shadow_mode: true descriptor are affected. From 1.32.0 (Envoy 1.40) the enforced descriptors and the default bucket keep counting after a shadow descriptor runs out, so requests that slipped through can now get 429. Re-check those limits before upgrading; the runtime guard envoy.reloadable_features.local_ratelimit_shadow_mode_no_short_circuit=false (meshConfig.defaultConfig.runtimeValues or the proxy.istio.io/config annotation) restores the old behaviour for a release.",
     "verifyCommand": "kubectl get envoyfilters.networking.istio.io -A -o json | jq -r '.items[] | select(tostring | test(\"local_ratelimit\")) | select(tostring | test(\"shadow_mode\")) | .metadata.namespace + \"/\" + .metadata.name'  # these use shadow_mode descriptors whose bypass Envoy 1.40 closes"
   }
 ]

@@ -1301,11 +1301,6 @@
   },
   {
     "version": "1.31",
-    "note": "ztunnel 1.29.10/1.30.7/1.31.3 (#2193/#2192/#2191)",
-    "reason": "a dependency bump (rustls-webpki); no setting changes meaning and nothing that worked stops working"
-  },
-  {
-    "version": "1.31",
     "note": "ztunnel 1.30.8/1.31.4 (#2223/#2224)",
     "reason": "a ztunnel-internal change (performance, connection handling, state bookkeeping or code structure); no setting changes meaning and nothing that worked stops working"
   },
@@ -1397,7 +1392,7 @@
   {
     "version": "1.32",
     "note": "Change (61016)",
-    "reason": "the gateway chart's NetworkPolicy is off by default (networkPolicy.enabled: false, manifests/charts/gateway/values.yaml@1.32.0); with it on, the upgrade replaces the policy under a name without the revision"
+    "reason": "the gateway chart's NetworkPolicy is off by default (global.networkPolicy.enabled: false, manifests/charts/gateway/values.yaml@1.32.0); with it on, the upgrade replaces the policy under a name without the revision"
   },
   {
     "version": "1.32",
