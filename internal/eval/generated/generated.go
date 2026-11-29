@@ -600,6 +600,13 @@ func rowRule(inv *inventory.Inventory, d catalog.Detection) outcome {
 	if len(hits) == 0 {
 		return clear()
 	}
+	// A value-bearing ANNOTATION_KEY_PRESENT asks about the annotation's VALUE (Istio 1.32's includeOutboundPorts
+	// grammar, Traefik 3.7's path matcher). This CLI collects annotation keys only, so a key hit cannot answer it:
+	// firing would accuse every object carrying the key. No key anywhere still clears.
+	if d.Kind == catalog.DetectAnnotationKeyPresent && d.Value != "" {
+		return declinedFor(d.ObjectKind, fmt.Sprintf("%d %s object(s) carry annotation key %s; this rule reads its value "+
+			"(/%s/), and annotation values are not collected", len(hits), d.ObjectKind, d.Target, d.Value), verifyList(d.ObjectKind))
+	}
 	out := fired(m.describe(len(hits)), refs(hits), len(hits))
 	out.evidence = append(out.evidence, evidence...)
 	return out
@@ -621,6 +628,15 @@ func newMatcher(d catalog.Detection) (matcher, error) {
 		}
 		m.pattern = p
 	}
+	// A label value regex is matched (labels carry their values). RE2 has no lookahead, so a pattern only the hosted
+	// evaluator's java.util.regex accepts declines instead of being dropped and widened to "key present".
+	if d.Kind == catalog.DetectLabelKeyPresent && d.Value != "" {
+		p, err := regexp.Compile(d.Value)
+		if err != nil {
+			return m, fmt.Errorf("rule value %s is not an RE2 regex; the label value cannot be checked here", d.Value)
+		}
+		m.pattern = p
+	}
 	return m, nil
 }
 
@@ -633,7 +649,10 @@ func (m matcher) matches(r row) (bool, string) {
 		return true, ""
 	case catalog.DetectLabelKeyPresent:
 		var keys []string
-		for k := range r.labels {
+		for k, v := range r.labels {
+			if m.pattern != nil && !m.pattern.MatchString(v) {
+				continue
+			}
 			keys = append(keys, k)
 		}
 		if hit := matchKey(keys, d.Target); hit != "" {

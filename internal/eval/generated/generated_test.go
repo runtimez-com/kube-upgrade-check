@@ -411,3 +411,56 @@ func TestStorageClassHintNamesOnlyTheMatchingProvisioner(t *testing.T) {
 		t.Errorf("an unread storage collector must not produce a hint, got %+v", f)
 	}
 }
+
+// A value-bearing annotation rule asks about the VALUE, which this CLI never collects: a key hit declines (a printed
+// gap) instead of accusing every object that carries the key, and no key anywhere still clears. Istio 1.32's
+// includeOutboundPorts rule is the case: the hosted evaluator reads the value, the CLI cannot.
+func TestAValueBearingAnnotationRuleDeclinesOnAKeyHit(t *testing.T) {
+	d := catalog.Detection{Kind: catalog.DetectAnnotationKeyPresent, ObjectKind: "Pod",
+		Target: "traffic.sidecar.istio.io/includeOutboundPorts", Value: `^(?!\*$)`}
+	r := rule("ports", "1.36", "", d)
+	in := inv()
+	in.CRs["Pod"] = []inventory.CustomResource{
+		{Kind: "Pod", Namespace: "shop", Name: "ok", AnnotationKeys: []string{"traffic.sidecar.istio.io/includeOutboundPorts"}},
+		{Kind: "Pod", Namespace: "shop", Name: "plain"},
+	}
+	findings, coverage := Analyze(in, nil, "1.35", "1.36", cat(r), nil)
+	if f := byRule(findings, "ports"); f != nil && f.EnforcementLevel != "advisory" {
+		t.Fatalf("a key hit must not fire a value rule: %+v", f)
+	}
+	if len(coverage) != 1 || !strings.Contains(coverage[0].Reason, "annotation values are not collected") {
+		t.Fatalf("want one gap naming the missing values, got %+v", coverage)
+	}
+
+	in.CRs["Pod"] = []inventory.CustomResource{{Kind: "Pod", Namespace: "shop", Name: "plain"}}
+	findings, coverage = Analyze(in, nil, "1.35", "1.36", cat(r), nil)
+	if byRule(findings, "ports") != nil || len(coverage) != 0 {
+		t.Errorf("no object carries the key: clean, got findings=%v coverage=%+v", findings, coverage)
+	}
+}
+
+// Labels carry their values, so a label rule's value regex is applied; a pattern RE2 cannot compile declines.
+func TestALabelRuleAppliesItsValueRegex(t *testing.T) {
+	r := rule("gate", "1.36", "", catalog.Detection{Kind: catalog.DetectLabelKeyPresent, ObjectKind: "Namespace",
+		Target: "elbv2.k8s.aws/pod-readiness-gate-inject", Value: "^enabled$"})
+	in := inv()
+	in.CRs["Namespace"] = []inventory.CustomResource{
+		{Kind: "Namespace", Name: "on", Labels: map[string]string{"elbv2.k8s.aws/pod-readiness-gate-inject": "enabled"}},
+		{Kind: "Namespace", Name: "off", Labels: map[string]string{"elbv2.k8s.aws/pod-readiness-gate-inject": "disabled"}},
+	}
+	findings, _ := Analyze(in, nil, "1.35", "1.36", cat(r), nil)
+	f := byRule(findings, "gate")
+	if f == nil || len(f.AffectedResources) != 1 || f.AffectedResources[0] != "on" {
+		t.Fatalf("want only the enabled namespace, got %+v", f)
+	}
+
+	look := rule("look", "1.36", "", catalog.Detection{Kind: catalog.DetectLabelKeyPresent, ObjectKind: "Namespace",
+		Target: "elbv2.k8s.aws/pod-readiness-gate-inject", Value: "^(?!enabled$)"})
+	findings, coverage := Analyze(in, nil, "1.35", "1.36", cat(look), nil)
+	if byRule(findings, "look") != nil && byRule(findings, "look").EnforcementLevel != "advisory" {
+		t.Error("an RE2-incompatible value must not fire")
+	}
+	if len(coverage) != 1 {
+		t.Errorf("want a gap for the uncompilable pattern, got %+v", coverage)
+	}
+}

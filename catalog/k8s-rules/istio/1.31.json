@@ -315,5 +315,149 @@
     ],
     "remediation": "Istio 1.31 bundles Envoy 1.39, whose OpenTelemetry tracer exports a span only when the proxy's own sampling decision says so: an incoming traceparent marked sampled no longer forces it. With randomSamplingPercentage below 100 (Istio's mesh default is 1%), expect fewer spans and traces that break at the mesh where upstream SDKs sample more. Setting 100% restores parent-based export but also samples every request that arrives without a traceparent — size the collector for that, or tail-sample there.",
     "verifyCommand": "kubectl get cm -n istio-system -o json | jq -r '.items[] | select(.metadata.name | test(\"^istio(-[a-z0-9-]+)?$\")) | .metadata.name'; kubectl get cm istio -n istio-system -o jsonpath='{.data.mesh}' | grep -n -A6 -i opentelemetry; kubectl get telemetries.telemetry.istio.io -A -o json | jq -r '.items[] | select(.spec.tracing != null) | .metadata.namespace + \"/\" + .metadata.name + \" sampling=\" + ([.spec.tracing[].randomSamplingPercentage // \"mesh default\"] | map(tostring) | join(\",\"))'  # an opentelemetry provider sampled below 100% exports fewer spans after the upgrade"
+  },
+  {
+    "ruleId": "rtz-istio-1.31-unhealthy-endpoints-serviceentry-workloadentry",
+    "severity": "MEDIUM",
+    "title": "From 1.31.3 unready pods selected by ServiceEntries and unhealthy WorkloadEntries are also sent to proxies as unhealthy endpoints",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "istiod's PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS / PILOT_SEND_UNHEALTHY_ENDPOINTS values and WorkloadEntry health are not projected; ServiceEntries that select pods or WorkloadEntries by workloadSelector are the population; health-checked WorkloadEntries selected by a Kubernetes Service are also affected but cannot be named from inventory (the verify command lists them)"
+    },
+    "scope": {
+      "kind": "SPEC_FIELD_PRESENT",
+      "objectKind": "ServiceEntry",
+      "target": "workloadSelector"
+    },
+    "quote": "With `PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS` enabled (the default), unready pods selected by ServiceEntries and unhealthy health-checked WorkloadEntries can now appear in endpoint discovery responses with unhealthy status.",
+    "coversNotes": [
+      "Patch 1.31.3 (unhealthy-workload-endpoints #2)"
+    ],
+    "remediation": "1.31.0 started sending not-ready Kubernetes Service endpoints to proxies as unhealthy (rtz-istio-1.31-send-unhealthy-endpoints-default); 1.31.3 extends that to pods selected by a ServiceEntry workloadSelector and to health-checked WorkloadEntries selected by a Service or ServiceEntry. Envoy then sees those endpoints and their health instead of not seeing them, so outlier detection, panic thresholds and locality failover count them. If a DestinationRule on such a host relies on the old \"only ready endpoints exist\" view, review it before upgrading, or set PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS=false on istiod to keep omitting them.",
+    "verifyCommand": "kubectl get serviceentries.networking.istio.io -A -o json | jq -r '.items[] | select(.spec.workloadSelector != null) | .metadata.namespace + \"/\" + .metadata.name + \" selects \" + (.spec.workloadSelector.labels | tostring)'; kubectl get workloadentries.networking.istio.io -A -o json | jq -r '.items[] | select([.status.conditions[]? | select(.type == \"Healthy\")] | length != 0) | .metadata.namespace + \"/\" + .metadata.name + \" health-checked\"'  # each printed row starts reaching proxies as an unhealthy endpoint when it is not ready",
+    "introducedIn": [
+      "1.31.3"
+    ]
+  },
+  {
+    "ruleId": "rtz-istio-1.31-authz-ipblocks-match-client-ip",
+    "severity": "MEDIUM",
+    "title": "AuthorizationPolicy ipBlocks, notIpBlocks and source.ip on waypoints and HBONE sidecars now match the client IP, not Envoy's internal address (GHSA-9gqj-583v-mpqp)",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "AuthorizationPolicy rules are not projected (only action and selector keys), so which policies use ipBlocks / notIpBlocks / source.ip is not known; every AuthorizationPolicy in an ambient mesh is a candidate"
+    },
+    "scope": {
+      "kind": "KIND_PRESENT",
+      "objectKind": "AuthorizationPolicy"
+    },
+    "gate": {
+      "kind": "IMAGE_REPOSITORY_PRESENT",
+      "objectKind": "DaemonSet",
+      "target": "/ztunnel",
+      "reason": "only an ambient (ztunnel) data plane is affected; a sidecar-only mesh has nothing to do"
+    },
+    "quote": "**Fixed** `AuthorizationPolicy` `ipBlocks` and `notIpBlocks` matching on waypoint and sidecar HBONE internal listeners to use the downstream client's direct remote IP address instead of the internal Envoy address.",
+    "remediation": "On a waypoint, or a sidecar receiving HBONE traffic, these fields were compared with Envoy's internal listener address, which is not an IP, so they never matched a client: a DENY on ipBlocks or source.ip never denied (failed open), an ALLOW on ipBlocks admitted no one, and notIpBlocks matched every client. From 1.30.8 / 1.31.4 they see the real client IP: DENY rules start denying, ALLOW ipBlocks rules start admitting the listed CIDRs, and notIpBlocks rules stop matching them. Before upgrading, check every such policy lists the client CIDRs you mean; remember ipBlocks is the direct peer, so traffic through another proxy shows that proxy's IP (use remoteIpBlocks for X-Forwarded-For).",
+    "verifyCommand": "kubectl get authorizationpolicies.security.istio.io -A -o json | jq -r '.items[] | select([.spec.rules[]? | (.from[]?.source | (.ipBlocks // [])[], (.notIpBlocks // [])[]), (.when[]? | select(.key == \"source.ip\") | .key)] | length != 0) | .metadata.namespace + \"/\" + .metadata.name + \" action=\" + (.spec.action // \"ALLOW\") + \" targetRefs=\" + ((.spec.targetRefs // []) | map(.kind + \"/\" + .name) | join(\",\"))'  # each policy here starts matching the real client IP on waypoints and HBONE sidecars",
+    "introducedIn": [
+      "1.30.8",
+      "1.31.4"
+    ]
+  },
+  {
+    "ruleId": "rtz-istio-1.31-ambient-port-level-strict-enforced",
+    "severity": "MEDIUM",
+    "title": "Ambient: a port-level STRICT PeerAuthentication on a PERMISSIVE or DISABLE workload is now enforced under a mesh-wide STRICT policy (GHSA-rr2c-p22p-6r9r)",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the condition spans three PeerAuthentications (the workload's, its namespace's, the root namespace's) and a port; PeerAuthentications with a PERMISSIVE or DISABLE top-level mode are the population"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "PeerAuthentication",
+      "target": "mtls.mode",
+      "value": "^(PERMISSIVE|DISABLE)$"
+    },
+    "gate": {
+      "kind": "IMAGE_REPOSITORY_PRESENT",
+      "objectKind": "DaemonSet",
+      "target": "/ztunnel",
+      "reason": "only an ambient (ztunnel) data plane is affected; a sidecar-only mesh has nothing to do"
+    },
+    "quote": "so a STRICT port on a workload whose top-level mode was `PERMISSIVE` or `DISABLE`, in a namespace with no STRICT policy and under a mesh-wide `STRICT` `PeerAuthentication`, was wrongly skipped and plaintext traffic could reach it.",
+    "remediation": "In ambient mode that port accepted plaintext despite its STRICT setting. From 1.30.8 / 1.31.4 it requires mTLS, so plaintext clients of that port (plaintext callers outside the mesh, such as a pod not enrolled in ambient or a node-local agent; kubelet probes stay exempt) are refused. Before upgrading, move those callers into the mesh or set the port to PERMISSIVE if plaintext is intended.",
+    "verifyCommand": "kubectl get peerauthentications.security.istio.io -A -o json | jq -r '.items[] | select((.spec.mtls.mode // \"\") | test(\"^(PERMISSIVE|DISABLE)$\")) | select([.spec.portLevelMtls // {} | to_entries[] | select(.value.mode == \"STRICT\")] | length != 0) | .metadata.namespace + \"/\" + .metadata.name + \" mode=\" + .spec.mtls.mode + \" strictPorts=\" + ([.spec.portLevelMtls | to_entries[] | select(.value.mode == \"STRICT\") | .key] | join(\",\"))'  # with a mesh-wide STRICT policy and no STRICT one in that namespace, these ports start refusing plaintext",
+    "introducedIn": [
+      "1.30.8",
+      "1.31.4"
+    ]
+  },
+  {
+    "ruleId": "rtz-istio-1.31-authz-host-condition-case-insensitive",
+    "severity": "LOW",
+    "title": "AuthorizationPolicy when-conditions on request.headers[:authority] and [host] now match regardless of case (GHSA-7m6f-j3gp-2r53)",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "AuthorizationPolicy when-conditions are not projected; every AuthorizationPolicy is a candidate"
+    },
+    "scope": {
+      "kind": "KIND_PRESENT",
+      "objectKind": "AuthorizationPolicy"
+    },
+    "quote": "These conditions are now matched case-insensitively, the same as `hosts`.",
+    "remediation": "A request whose Host differed only in case used to slip past these conditions: a DENY rule did not deny it and an ALLOW rule did not admit it. From 1.30.8 / 1.31.4 both match. A client that reached a host through a differently-cased name now meets the policy you wrote; if it should keep access, allow it explicitly.",
+    "verifyCommand": "kubectl get authorizationpolicies.security.istio.io -A -o json | jq -r '.items[] | select([.spec.rules[]?.when[]? | select(.key == \"request.headers[:authority]\" or .key == \"request.headers[host]\")] | length != 0) | .metadata.namespace + \"/\" + .metadata.name + \" action=\" + (.spec.action // \"ALLOW\")'  # these policies start matching differently-cased hosts",
+    "introducedIn": [
+      "1.30.8",
+      "1.31.4"
+    ]
+  },
+  {
+    "ruleId": "rtz-istio-1.31-metric-app-label-reverted",
+    "severity": "LOW",
+    "title": "source_app / destination_app metric labels go back to the pod's app label when it also has app.kubernetes.io/name",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the rule needs pods carrying both labels with DIFFERENT values; labels are projected but no detection compares two of them, so pods with app.kubernetes.io/name are the population"
+    },
+    "scope": {
+      "kind": "LABEL_KEY_PRESENT",
+      "objectKind": "Pod",
+      "target": "app.kubernetes.io/name"
+    },
+    "quote": "**Fixed** the `source_app` and `destination_app` metric labels to use the `app` pod label when a pod also has `app.kubernetes.io/name`. Since 1.29.1 they had used `app.kubernetes.io/name`, which is a regression from the intended behavior.",
+    "remediation": "Only matters if the installed version is 1.29.1 or later and a pod's two labels differ: from 1.30.8 / 1.31.4 its istio_requests_total (and the other standard metrics) carry the `app` value in source_app / destination_app instead of the app.kubernetes.io/name value. Dashboards, alerts and recording rules filtering on the old value go quiet. Before upgrading, update those queries, or make the two labels agree.",
+    "verifyCommand": "kubectl get pods -A -o json | jq -r '.items[] | select(.metadata.labels.app != null and .metadata.labels[\"app.kubernetes.io/name\"] != null and .metadata.labels.app != .metadata.labels[\"app.kubernetes.io/name\"]) | .metadata.namespace + \"/\" + .metadata.name + \" app=\" + .metadata.labels.app + \" app.kubernetes.io/name=\" + .metadata.labels[\"app.kubernetes.io/name\"]' | sort -u  # each row changes its source_app/destination_app value",
+    "introducedIn": [
+      "1.30.8",
+      "1.31.4"
+    ]
+  },
+  {
+    "ruleId": "rtz-istio-1.31-ca-bundle-emsign-root-removed",
+    "severity": "LOW",
+    "title": "Istio images drop the emSign ECC Root CA - G3, and istiod, pilot-agent and ztunnel reject chains through the compromised eMudhra intermediates (ISTIO-SECURITY-2026-008)",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "which external servers present an eMudhra/emSign chain is not known; sidecars, gateways, istiod and ztunnel (the Istio proxyv2, pilot and ztunnel images) are the population"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Pod",
+      "target": "containers[].image",
+      "value": "(^|/)(proxyv2|pilot|ztunnel)([:@]|$)"
+    },
+    "quote": "**Updated** the `distroless` images to a `cgr.dev/chainguard/static` base with the latest CA bundle, which removes `emSign ECC Root CA - G3` following the compromise of eMudhra intermediate CA keys.",
+    "remediation": "ISTIO-SECURITY-2026-008 (published unscored): from 1.29.10 / 1.30.7 / 1.31.3 both the ubuntu-based and the distroless images remove emSign ECC Root CA - G3 from their CA bundle, and istiod, istioctl and pilot-agent (Go 1.26.10 on 1.30/1.31) and ztunnel (rustls-webpki 0.103.16) reject any chain containing the eight compromised eMudhra intermediates. Mesh mTLS is unaffected. What breaks is trust taken from the image's public bundle: a DestinationRule tls.mode SIMPLE without caCertificates/credentialName (egress to an external HTTPS service through a ServiceEntry), a RequestAuthentication jwksUri, or XDS_ROOT_CA=SYSTEM. If such a server chains to emSign/eMudhra, have it reissued under another CA before upgrading; pinning caCertificates does not help for Go and ztunnel, which reject the intermediates regardless of roots.",
+    "verifyCommand": "kubectl get destinationrules.networking.istio.io -A -o json | jq -r '.items[] | . as $dr | [$dr.spec.trafficPolicy, ($dr.spec.subsets[]?.trafficPolicy)] | map(select(. != null)) | [.[] | (.tls, .portLevelSettings[]?.tls)] | map(select(. != null and .mode == \"SIMPLE\" and .caCertificates == null and .credentialName == null)) | select(length != 0) | $dr.metadata.namespace + \"/\" + $dr.metadata.name + \" host=\" + $dr.spec.host'; kubectl get requestauthentications.security.istio.io -A -o json | jq -r '.items[] | .metadata.namespace + \"/\" + .metadata.name + \" \" + ([.spec.jwtRules[]?.jwksUri // empty] | join(\",\"))'  # check each host's chain (openssl s_client -showcerts) for emSign or eMudhra",
+    "introducedIn": [
+      "1.29.10",
+      "1.30.7",
+      "1.31.3"
+    ],
+    "coversNotes": [
+      "ztunnel 1.29.10/1.30.7/1.31.3 (#2193/#2192/#2191)"
+    ]
   }
 ]

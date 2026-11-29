@@ -1,0 +1,140 @@
+[
+  {
+    "ruleId": "rtz-istio-1.32-include-outbound-ports-validated",
+    "severity": "HIGH",
+    "title": "The sidecar injector rejects a malformed traffic.sidecar.istio.io/includeOutboundPorts annotation — the pod is not created",
+    "detection": {
+      "kind": "ANNOTATION_KEY_PRESENT",
+      "objectKind": "Pod",
+      "target": "traffic.sidecar.istio.io/includeOutboundPorts",
+      "value": "^(?!\\*$)(?!\\s*$)(?!\\s*0*(?:6553[0-5]|655[0-2]\\d|65[0-4]\\d\\d|6[0-4]\\d{3}|[1-5]\\d{4}|\\d{1,4})\\s*(?:,\\s*0*(?:6553[0-5]|655[0-2]\\d|65[0-4]\\d\\d|6[0-4]\\d{3}|[1-5]\\d{4}|\\d{1,4})\\s*)*$)",
+      "reason": "the value is checked with the injector's own grammar (pkg/kube/inject/validate.go@1.32.0: \"*\", empty, or a comma list of 0–65535 each trimmed); only running pods are scanned, so a workload template not yet rolled out is not; a pod the injector skips (sidecar.istio.io/inject=false, an uninjected namespace) is admitted unchecked, so confirm the row has an istio-proxy container"
+    },
+    "quote": "A malformed value is now rejected at admission, consistent with the sibling traffic port annotations and the CNI redirect path.",
+    "remediation": "From 1.32.0 the injection webhook validates this annotation (ValidateIncludeOutboundPorts) and answers a pod creation carrying a malformed value with a denial, so the next rollout, scale-up or reschedule of that workload creates no pods. Fix the value in the workload template before upgrading: \"*\" or a comma-separated list of port numbers, with no empty entries.",
+    "verifyCommand": "kubectl get pods -A -o json | jq -r '.items[] | select(.metadata.annotations[\"traffic.sidecar.istio.io/includeOutboundPorts\"] != null) | .metadata.annotations[\"traffic.sidecar.istio.io/includeOutboundPorts\"] as $v | select(($v == \"*\" or ($v | test(\"^\\\\s*$\")) or ($v | test(\"^\\\\s*[0-9]+\\\\s*(,\\\\s*[0-9]+\\\\s*)*$\"))) | not) | .metadata.namespace + \"/\" + .metadata.name + \" value=\" + $v'  # each row is refused by the 1.32 injector (also check numbers above 65535)"
+  },
+  {
+    "ruleId": "rtz-istio-1.32-node-untaint-waits-for-ztunnel",
+    "severity": "MEDIUM",
+    "title": "With the untaint controller on, istiod 1.32 keeps the cni.istio.io/not-ready taint until ztunnel is also ready on the node",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment",
+      "target": "containers[].env[].name",
+      "value": "^PILOT_ENABLE_NODE_UNTAINT_CONTROLLERS$",
+      "reason": "the chart renders PILOT_ENABLE_NODE_UNTAINT_CONTROLLERS=true only when taint.enabled is set (istio-discovery deployment.yaml@1.32.0); env values are not projected, so a hand-set false is not told apart"
+    },
+    "gate": {
+      "kind": "IMAGE_REPOSITORY_PRESENT",
+      "objectKind": "DaemonSet",
+      "target": "/ztunnel",
+      "reason": "only an ambient (ztunnel) data plane is affected; a sidecar-only mesh has nothing to do"
+    },
+    "quote": "It now also waits for ztunnel to be ready on the node, so pods are not scheduled onto a node whose ztunnel is still wedged. This can be disabled with `PILOT_NODE_UNTAINT_CHECK_ZTUNNEL=false`, and only applies when ambient is enabled.",
+    "remediation": "PILOT_NODE_UNTAINT_CHECK_ZTUNNEL defaults to true with ambient from 1.32.0 (false on the 1.30/1.31 patch lines; pilot/pkg/features/pilot.go:186-188). A new or rebooted node stays tainted, and ordinary pods stay Pending on it, until both istio-cni and ztunnel are ready there; a node whose ztunnel never becomes ready stays unschedulable for them. Watch node readiness and ztunnel health during the upgrade, and size autoscaler timeouts for the extra wait; set PILOT_NODE_UNTAINT_CHECK_ZTUNNEL=false on istiod to keep the istio-cni-only behaviour.",
+    "verifyCommand": "kubectl get deploy -A -o json | jq -r '.items[] | select([.spec.template.spec.containers[].env[]? | select(.name == \"PILOT_ENABLE_NODE_UNTAINT_CONTROLLERS\")] | length != 0) | .metadata.namespace + \"/\" + .metadata.name + \" \" + ([.spec.template.spec.containers[].env[]? | select(.name | test(\"^PILOT_(ENABLE_NODE_UNTAINT_CONTROLLERS|NODE_UNTAINT_CHECK_ZTUNNEL)$\")) | .name + \"=\" + (.value // \"\")] | join(\" \"))'  # untaint controller on and no CHECK_ZTUNNEL=false: nodes wait for ztunnel from 1.32"
+  },
+  {
+    "ruleId": "rtz-istio-1.32-root-proxyconfig-selectors-mesh-wide",
+    "severity": "MEDIUM",
+    "title": "A ProxyConfig with a selector in the mesh root namespace now applies to matching workloads in every namespace",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "ProxyConfig is not collected by the agent"
+    },
+    "quote": "**Added** support for applying `ProxyConfig` resources with workload selectors in the mesh root namespace to matching workloads across all namespaces. A matching workload-scoped `ProxyConfig` in the workload's own namespace takes precedence over the root namespace configuration.",
+    "remediation": "Up to 1.31 a selector ProxyConfig in the root namespace (istio-system unless meshConfig.rootNamespace says otherwise) applied only to workloads in that namespace (pilot/pkg/model/proxy_config.go, 92b3ceedee). From 1.32.0 its concurrency, environmentVariables and image settings reach every workload in the mesh whose labels match; a matching ProxyConfig in the workload's own namespace wins only for the fields it sets (environmentVariables merge key by key), so the root one's other fields still apply. Before upgrading, narrow each such selector to the workloads you mean, or move the ProxyConfig into the namespace it was written for. Proxies pick it up at their next restart.",
+    "verifyCommand": "kubectl get proxyconfigs.networking.istio.io -n istio-system -o json | jq -r '.items[] | select(.spec.selector != null) | .metadata.name + \" selector=\" + (.spec.selector.matchLabels | tostring)'  # each row starts applying mesh-wide; use the mesh root namespace if it is not istio-system"
+  },
+  {
+    "ruleId": "rtz-istio-1.32-openshift-profile-native-nftables",
+    "severity": "MEDIUM",
+    "title": "The OpenShift platform profile turns on native nftables for istio-cni traffic redirection",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the Helm platform/profile an install used, and istio-cni's NATIVE_NFTABLES value, are not projected; the istio-cni DaemonSet is the subject"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "DaemonSet",
+      "target": "containers[].image",
+      "value": "(^|/)(istio|istio-release|registry\\.istio\\.io/release)/install-cni([:@]|$)"
+    },
+    "quote": "**Updated** the OpenShift platform profile to default `global.nativeNftables` to `true` for both sidecar and ambient mode installations. This can still be overridden by explicitly setting `global.nativeNftables=false`.",
+    "remediation": "manifests/helm-profiles/platform-openshift.yaml gains `global.nativeNftables: true` at 1.32.0, so an OpenShift install that never set the value switches traffic redirection from iptables to native nftables on upgrade. Native nftables needs a working nft on every node (see rtz-istio-1.31-nftables-version-unpinned). Set global.nativeNftables=false explicitly to stay on iptables, or confirm the nodes' nftables before upgrading.",
+    "verifyCommand": "kubectl get configmap -A -l app=istio-cni -o json | jq -r '.items[].data.NATIVE_NFTABLES // \"unset\"'; kubectl get clusterversion version -o jsonpath='{.status.desired.version}' 2>/dev/null  # an OpenShift version printed with NATIVE_NFTABLES unset/false: 1.32 turns nftables on unless the value is set"
+  },
+  {
+    "ruleId": "rtz-istio-1.32-gateway-rbac-allow-filter-renamed",
+    "severity": "LOW",
+    "title": "With ENABLE_GATEWAY_API_HTTPROUTE_AUTH on, the gateway ALLOW filter is named istio.authorization.allow — EnvoyFilters matching envoy.filters.http.rbac miss it",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "ENABLE_GATEWAY_API_HTTPROUTE_AUTH is new in 1.32 and off by default, and env values are not projected; EnvoyFilters naming envoy.filters.http.rbac are the population"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "EnvoyFilter",
+      "target": "configPatches[].filterNames[]",
+      "value": "^envoy\\.filters\\.http\\.rbac$"
+    },
+    "quote": "Such a patch no longer matches the `ALLOW` filter. `MERGE`, `REPLACE` and `REMOVE` operations silently stop applying to it, while `INSERT_BEFORE` and `INSERT_AFTER` drop the supplied filter from the chain entirely rather than falling back to another position.",
+    "remediation": "Nothing changes unless ENABLE_GATEWAY_API_HTTPROUTE_AUTH=true is set on istiod (it defaults to false at pilot/pkg/features/experimental.go@1.32.0). Before turning it on, add a second EnvoyFilter matching istio.authorization.allow next to each one listed here, or leave the flag off. No warning is emitted unless PILOT_ENVOY_FILTER_STATS=true exposes pilot_envoy_filter_status.",
+    "verifyCommand": "kubectl get envoyfilters.networking.istio.io -A -o json | jq -r '.items[] | select([.spec.configPatches[]? | .match.listener.filterChain.filter.subFilter.name // \"\" | select(. == \"envoy.filters.http.rbac\")] | length != 0) | .metadata.namespace + \"/\" + .metadata.name'  # these stop matching the gateway ALLOW filter once ENABLE_GATEWAY_API_HTTPROUTE_AUTH=true"
+  },
+  {
+    "ruleId": "rtz-istio-1.32-virtualservice-gateway-names-validated",
+    "severity": "LOW",
+    "title": "VirtualService validation now checks every gateway name — an invalid one after a namespace-less entry is rejected on apply",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "gateways[] is projected but the name grammar (istio validateGatewayNames) is not restated as a regex; VirtualServices with a namespace/name gateway entry are the population (the bug skipped entries listed after a namespace-less one such as mesh)"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "VirtualService",
+      "target": "gateways[]",
+      "value": "/"
+    },
+    "quote": "**Fixed** `VirtualService` validation skipping the remaining gateway names after an entry without a namespace in `gateways` and in HTTP/TLS/TCP match `gateways`. Invalid gateway names listed after such an entry are now rejected.",
+    "remediation": "The stored VirtualService keeps serving, but the next apply of it (a GitOps sync, a Helm upgrade) is refused until the invalid name is fixed (pkg/config/validation/validation.go, b1cd14ce1f: `return errs` became `continue`). Run istioctl analyze or a server-side dry-run of each VirtualService after the control plane upgrade, before the next sync.",
+    "verifyCommand": "kubectl get virtualservices.networking.istio.io -A -o json | jq -r '.items[] | [(.spec.gateways // [])[], (.spec.http // [] | .[].match // [] | .[].gateways // [] | .[]), (.spec.tls // [] | .[].match // [] | .[].gateways // [] | .[]), (.spec.tcp // [] | .[].match // [] | .[].gateways // [] | .[])] as $g | select([$g[] | select(test(\"^([a-z0-9]([-a-z0-9]*[a-z0-9])?/)?[a-z0-9*]([-a-z0-9.]*[a-z0-9])?$\") | not)] | length != 0) | .metadata.namespace + \"/\" + .metadata.name + \" gateways=\" + ($g | join(\",\"))'  # each row has a gateway name 1.32 validation may refuse"
+  },
+  {
+    "ruleId": "rtz-istio-1.32-envoyfilter-listener-filter-merge-scoped",
+    "severity": "LOW",
+    "title": "An EnvoyFilter LISTENER_FILTER MERGE patch now lands only on the listener filters it matches",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "applyTo and operation are projected per patch but one predicate cannot require both on the SAME patch; EnvoyFilters with a LISTENER_FILTER patch are the population"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "EnvoyFilter",
+      "target": "configPatches[].applyTo",
+      "value": "^LISTENER_FILTER$"
+    },
+    "quote": "**Fixed** an `EnvoyFilter` `LISTENER_FILTER` `MERGE` patch corrupting the listener filters shared by all proxies and being applied to listener filters that did not match `match.listener.listenerFilter`.",
+    "remediation": "Up to 1.31 such a MERGE also changed listener filters it did not match, and on proxies outside its workloadSelector. From 1.32.0 it applies only where it matches, so any proxy that was quietly relying on the stray merge loses it. Check each listed EnvoyFilter's match.listener.listenerFilter and workloadSelector name every proxy that needs the merge.",
+    "verifyCommand": "kubectl get envoyfilters.networking.istio.io -A -o json | jq -r '.items[] | select([.spec.configPatches[]? | select(.applyTo == \"LISTENER_FILTER\" and .patch.operation == \"MERGE\")] | length != 0) | .metadata.namespace + \"/\" + .metadata.name + \" listenerFilter=\" + ([.spec.configPatches[] | select(.applyTo == \"LISTENER_FILTER\") | .match.listener.listenerFilter // \"(none)\"] | join(\",\"))'  # these MERGE patches stop applying to unmatched listener filters"
+  },
+  {
+    "ruleId": "rtz-istio-1.32-envoy-local-ratelimit-shadow-mode",
+    "severity": "LOW",
+    "title": "Envoy 1.40: an exhausted shadow_mode local rate-limit descriptor no longer exempts the request from the enforced ones",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the local_ratelimit typed_config (descriptors, shadow_mode) is not projected; EnvoyFilters that insert envoy.filters.http.local_ratelimit are the population"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "EnvoyFilter",
+      "target": "configPatches[].filterNames[]",
+      "value": "^envoy\\.filters\\.http\\.local_ratelimit$"
+    },
+    "quote": "Fixed a bug in the local rate limiter where an exhausted ``shadow_mode: true`` descriptor would short-circuit descriptor evaluation and prevent the remaining enforced descriptors and the default token bucket from being consumed. Requests that were previously allowed by this bypass may now be rate limited.",
+    "remediation": "Only local rate limits with a shadow_mode: true descriptor are affected. From 1.32.0 (Envoy 1.40) the enforced descriptors and the default bucket keep counting after a shadow descriptor runs out, so requests that slipped through can now get 429. Re-check those limits before upgrading; the runtime guard envoy.reloadable_features.local_ratelimit_shadow_mode_no_short_circuit=false (meshConfig.defaultConfig.runtimeValues or the proxy.istio.io/config annotation) restores the old behaviour for a release.",
+    "verifyCommand": "kubectl get envoyfilters.networking.istio.io -A -o json | jq -r '.items[] | select(tostring | test(\"local_ratelimit\")) | select(tostring | test(\"shadow_mode\")) | .metadata.namespace + \"/\" + .metadata.name'  # these use shadow_mode descriptors whose bypass Envoy 1.40 closes"
+  }
+]
