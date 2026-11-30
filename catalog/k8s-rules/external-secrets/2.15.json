@@ -1,0 +1,92 @@
+[
+  {
+    "ruleId": "rtz-external-secrets-2.15-kubernetes-provider-missing-source-deletion-policy",
+    "severity": "HIGH",
+    "title": "Kubernetes provider: a missing source Secret now applies `deletionPolicy` Delete / Merge instead of failing the sync",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "SecretStore|ClusterSecretStore",
+      "target": "provider",
+      "value": "^kubernetes$",
+      "reason": "names the Kubernetes-provider stores; which ExternalSecrets read them with deletionPolicy Delete / Merge is the verify command's join"
+    },
+    "quote": "fix: return NoSecretError from kubernetes provider GetSecret when source secret is missing",
+    "remediation": "Before 2.15 a `spec.data[]` entry whose source Secret was missing failed the whole sync and left the target Secret as it was (`spec.dataFrom[].extract` already treated a missing Secret as gone). From 2.15 it is \"no secret\" too, so an ExternalSecret reading the stores named with `spec.target.deletionPolicy: Delete` or `Merge` skips that entry instead of failing, so its key drops out of the target (any creationPolicy but None). Once none of its sources return data, `Delete` DELETES the target Secret (creationPolicy Owner, the default; Orphan reports a sync error) and `Merge` empties it of the keys this ExternalSecret wrote; pods that mount it or read it as env then fail to start. `Retain` keeps the old behaviour (sync error, target untouched), and a template that references the missing key still fails the sync (missingkey=error) — but an all-missing ExternalSecret is deleted before its template runs. Before upgrading, check every source Secret those ExternalSecrets read exists in the store's namespace, or set `deletionPolicy: Retain` (the default) where a missing source must never remove the target.",
+    "verifyCommand": "kubectl get externalsecrets.external-secrets.io,clusterexternalsecrets.external-secrets.io -A -o json 2>/dev/null | jq -r --argjson k \"$(kubectl get secretstores.external-secrets.io,clustersecretstores.external-secrets.io -A -o json 2>/dev/null | jq -c '[.items[] | select(.spec.provider | has(\"kubernetes\")) | .metadata.name]')\" '.items[] | . as $o | (.spec.target // .spec.externalSecretSpec.target // {}).deletionPolicy as $p | select($p == \"Delete\" or $p == \"Merge\") | select(((.spec.data // .spec.externalSecretSpec.data // []) | length) != 0) | select([(.spec // {}) | .. | objects | (.secretStoreRef?, .storeRef?) | objects | .name] | any(. as $n | $k | index($n))) | $o | \"\\(.kind) \\(.metadata.namespace // \"-\")/\\(.metadata.name) deletionPolicy=\\($p)\"'  # each row may lose its target Secret when a source is missing (store names are matched across namespaces: check the namespace too)"
+  },
+  {
+    "ruleId": "rtz-external-secrets-2.15-cluster-store-disabled-skips-references",
+    "severity": "MEDIUM",
+    "title": "Cluster stores disabled: ExternalSecrets and PushSecrets that reference any ClusterSecretStore are now skipped whole",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment",
+      "target": "containers[].args[]",
+      "value": "enable-cluster-store-reconciler=false",
+      "reason": "checked in the ESO controller's container args only (Deployment; Helm renders it for processClusterStore=false and for scopedRBAC=true) — a flag set another way, or another false spelling (=0, =f), is not scanned"
+    },
+    "quote": "When `processClusterStore=false` (or `--enable-cluster-store-reconciler=false`), a `PushSecret` referencing a `ClusterSecretStore` is skipped entirely, even if it also references namespaced `SecretStore`s.",
+    "remediation": "The controllers named run with cluster-store processing off. From 2.15 an ExternalSecret that references a ClusterSecretStore ANYWHERE — `spec.secretStoreRef` or a per-entry `spec.data[].sourceRef.storeRef` / `spec.dataFrom[].sourceRef.storeRef` (before, only the top-level reference was checked) — is skipped whole, and so is a PushSecret that references one in `spec.secretStoreRefs`, `spec.dataTo[].storeRef` or `status.syncedPushSecrets`: neither syncs again, and a PushSecret with `deletionPolicy: Delete` (the one that carries a finalizer) already being deleted stays stuck on it. Before upgrading, move those references to namespaced SecretStores (or turn cluster stores back on); for the PushSecrets, clean up what they pushed through a cluster store while access remains, then remove the `ClusterSecretStore/<name>` entries from `status.syncedPushSecrets` as the upstream guide (disable-cluster-features) shows.",
+    "verifyCommand": "kubectl get externalsecrets.external-secrets.io,pushsecrets.external-secrets.io -A -o json 2>/dev/null | jq -r '.items[] | select(([.spec | .. | objects | select(.kind? == \"ClusterSecretStore\")] | length != 0) or ((.status.syncedPushSecrets // {}) | keys | any(startswith(\"ClusterSecretStore/\")))) | \"\\(.kind) \\(.metadata.namespace // \"-\")/\\(.metadata.name)\"'  # each row references a ClusterSecretStore and stops syncing while cluster stores are disabled",
+    "coversNotes": [
+      "v2.15.0 (General): fix: Incorrect checking of namespace when ClusterSecretStore is disabled",
+      "v2.15.0 (General): feat: Add disabling option of ClusterSecretStores for PushSecrets"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-secrets-2.15-webhook-response-size-limit",
+    "severity": "LOW",
+    "title": "Webhook provider and generator: responses over 10 MiB now fail reconciliation",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "SecretStore|ClusterSecretStore",
+      "target": "provider",
+      "value": "^webhook$"
+    },
+    "quote": "Successful response bodies are limited to 10 MiB. A larger response fails reconciliation",
+    "remediation": "From 2.15 a webhook response larger than 10 MiB — for ExternalSecrets and PushSecrets on the stores named, and for the Webhook generator — fails with an error instead of being read into the controller. If an endpoint can return more, raise the cap before upgrading with the controller flag `--webhook-provider-max-response-size=<bytes>` (Helm: `extraArgs.webhook-provider-max-response-size`).",
+    "verifyCommand": "kubectl get secretstores.external-secrets.io,clustersecretstores.external-secrets.io -A -o json 2>/dev/null | jq -r '.items[] | select(.spec.provider | has(\"webhook\")) | \"\\(.kind) \\(.metadata.namespace // \"-\")/\\(.metadata.name)\"'  # each row is a webhook store whose endpoint's response size to check (Webhook generators: kubectl get webhooks.generators.external-secrets.io -A, and ClusterGenerators of kind Webhook)",
+    "coversNotes": [
+      "v2.15.0 (General): fix(security): Limit Webhook Provider Response Size"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-secrets-2.15-template-size-limits",
+    "severity": "LOW",
+    "title": "Templates: rendered values must stay under 1 MiB; size-generating functions reject oversized arguments",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "template bodies and rendered sizes are not collected"
+    },
+    "scope": {
+      "kind": "SPEC_FIELD_EQUALS",
+      "objectKind": "ExternalSecret|ClusterExternalSecret",
+      "target": "templatePresent",
+      "value": "true"
+    },
+    "quote": "Rendered template values (including key rewrites) must be smaller than 1 MiB; rendering fails rather than truncating oversized values.",
+    "remediation": "From 2.15 a template whose rendered value (or key rewrite) reaches 1 MiB fails the sync instead of being written, `seq` / `until` / `untilStep` endpoints are limited to ±10,000, and `repeat`, `join`, `replace`, `indent` / `nindent` and the `rand*` functions refuse oversized arguments. The same engine renders PushSecret templates, `dataFrom[].rewrite[].transform` key rewrites and Webhook-store templates. Check the templates of the ExternalSecrets named (and those PushSecrets, rewrites and Webhook stores) that build large values (bundled certificates, generated files) render under 1 MiB.",
+    "verifyCommand": "kubectl get externalsecrets.external-secrets.io,clusterexternalsecrets.external-secrets.io -A -o json 2>/dev/null | jq -r '.items[] | . as $o | (.spec.target.template // .spec.externalSecretSpec.target.template // {}) | tostring | select(test(\"(seq|until|repeat|join|replace|indent|rand)\")) | $o | \"\\(.kind) \\(.metadata.namespace // \"-\")/\\(.metadata.name)\"'  # each row's template calls a size-limited function; check its rendered size stays under 1 MiB",
+    "coversNotes": [
+      "v2.15.0 (General): feat: log templating bounds and restrict size of some templating functions"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-secrets-2.15-http-proxy-honoured-with-custom-tls",
+    "severity": "LOW",
+    "title": "Several providers now honour the controller's HTTP(S)_PROXY where they bypassed it",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the controller's proxy environment values are not collected"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "SecretStore|ClusterSecretStore",
+      "target": "provider",
+      "value": "^(akeyless|bitwardensecretsmanager|doppler|gitlab|onboardbase|passworddepot|senhasegura|webhook)$"
+    },
+    "quote": "fix(providers): preserve HTTP proxy when applying custom TLS transports",
+    "remediation": "From 2.15 these providers build their HTTP client from Go's default transport, so the controller's `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` now applies where it was ignored: Doppler, Onboardbase, Password Depot, Senhasegura and Bitwarden Secrets Manager stores ALWAYS bypassed the proxy before; Akeyless, GitLab and Webhook bypassed it only when the store set a `caBundle` / `caProvider`; Webhook with NTLM auth always bypassed it (and now also trusts the store's CA). If the ESO controller sets a proxy, add the endpoints of the stores named to `NO_PROXY` where they must be reached directly, or make sure the proxy can reach them.",
+    "verifyCommand": "kubectl get deploy -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"(^|/)(external-secrets/external-secrets|bitnami/external-secrets)([:@]|$)\"))) | \"\\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[].env[]? | select(.name | test(\"(?i)^(https?|no)_proxy$\")) | .name] | join(\",\"))\"'  # each row names the proxy variables an ESO Deployment sets in env (names only; the webhook and cert-controller share the image, and envFrom is not read); none = nothing changes"
+  }
+]

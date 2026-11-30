@@ -388,5 +388,10 @@
     "version": "2.14",
     "note": "v2.14.0 (General): chore: use sha instead of tags and deprecate unmaintained images",
     "reason": "the operator image's base moves to distroless Debian 13 pinned by digest; no configuration or API change"
+  },
+  {
+    "version": "2.15",
+    "note": "pushsecrets.md ›  › When a PushSecret changes a remote key from a whole-secret entry to property",
+    "reason": "#7165: a PushSecret stops deleting a remote key other entries still use; keys left behind stay in the provider untracked, nothing a workload reads changes"
   }
 ]
