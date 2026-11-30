@@ -22,13 +22,10 @@
     "severity": "MEDIUM",
     "title": "The CNI agent now honours `excludeNamespaces` — ambient-labelled pods in an excluded namespace are un-enrolled",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the exclusion list lives inside the istio-cni ConfigMap; the projection keeps ConfigMap keys, not the list"
-    },
-    "scope": {
-      "kind": "LABEL_KEY_PRESENT",
+      "kind": "CODED_CHECK",
       "objectKind": "Namespace",
-      "target": "istio.io/dataplane-mode"
+      "target": "istio-cni-excluded-ambient-namespace",
+      "reason": "names a Namespace that the istio-cni-config ConfigMap's excludeNamespaces lists (agent 0.4.179) and that is labelled istio.io/dataplane-mode=ambient, or holds a pod so labelled (the namespace's Pods are read)"
     },
     "quote": "Now, the CNI Agent respects excluded namespaces, which means existing, enrolled pods in an excluded namespace will be un-enrolled, and new, ambient-labeled pods in an excluded namespace will not be enrolled.",
     "remediation": "Compare `cni.excludeNamespaces` (the `EXCLUDE_NAMESPACES` key of the istio-cni-config ConfigMap, comma-separated) against namespaces labelled `istio.io/dataplane-mode=ambient`: pods in the overlap leave the mesh at 1.30. Remove the namespace from the exclusion list if they should stay enrolled.",
@@ -39,12 +36,10 @@
     "severity": "MEDIUM",
     "title": "For a hostname defined in several namespaces, sidecars now prefer the Kubernetes Service, then the oldest other definition — not the alphabetically first namespace",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "a duplicated hostname is a cross-object comparison; ServiceEntries are the visible population since a Kubernetes Service alone cannot duplicate itself"
-    },
-    "scope": {
-      "kind": "KIND_PRESENT",
-      "objectKind": "ServiceEntry"
+      "kind": "CODED_CHECK",
+      "objectKind": "ServiceEntry",
+      "target": "istio-host-defined-in-several-namespaces",
+      "reason": "names a ServiceEntry whose host is defined in more than one namespace (Services and ServiceEntries) when 1.30's pick — the Kubernetes Service's namespace, else the oldest ServiceEntry's — differs from the alphabetically first namespace picked before (sidecar.go pickBestVisibleNamespace); exportTo is not read, so every definition counts as visible"
     },
     "quote": "Istio now prefers Kubernetes services and falls back to the oldest non-Kubernetes service by creation time. Previously, the first visible namespace alphabetically was chosen.",
     "remediation": "Find hostnames that exist both as a ServiceEntry and as a Service (or as ServiceEntries in several namespaces): traffic may switch to a different definition at 1.30. Deduplicate them, or set `PILOT_SIDECAR_PICK_BEST_SERVICE_NAMESPACE=false` on istiod / `compatibilityVersion` 1.28 to keep the old choice.",
@@ -79,8 +74,10 @@
     "severity": "LOW",
     "title": "Gateway API listeners with `protocol: TLS` are now honoured without `PILOT_ENABLE_ALPHA_GATEWAY_API`",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "Gateway API objects are not collected"
+      "kind": "CODED_CHECK",
+      "objectKind": "TLSRoute",
+      "target": "istio-tlsroute-tls-listener",
+      "reason": "names a TLSRoute attached (sectionName / port, allowedRoutes namespaces and kinds) to a protocol TLS listener of an Istio-controlled Gateway: istiod serves it from 1.30 without PILOT_ENABLE_ALPHA_GATEWAY_API (a mesh that already set the flag sees no change; the flag is not read) (the Gateway API route rows every agent ships, parents resolved to their Gateway's controller and listeners); a Gateway parent the agent could not resolve, or a listener admitting routes by namespace selector, leaves the route not judged"
     },
     "quote": "Gateway listeners with `protocol: TLS` (used for TLS passthrough via `TLSRoute`) are now accepted without requiring `PILOT_ENABLE_ALPHA_GATEWAY_API=true`, since TLSRoute graduated to GA in Gateway API v1.5.0.",
     "remediation": "A Gateway that already declared a `protocol: TLS` listener while the alpha flag was off starts serving it (and any attached TLSRoute) at 1.30. Confirm those listeners are meant to be live; remove them if not.",
@@ -148,13 +145,10 @@
     "severity": "LOW",
     "title": "Waypoints apply the mesh default HTTP retry policy to the services they serve",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "which routes already set retries is not collected; namespaces and Services using a waypoint are the population"
-    },
-    "scope": {
-      "kind": "LABEL_KEY_PRESENT",
-      "objectKind": "Namespace|Service",
-      "target": "istio.io/use-waypoint"
+      "kind": "CODED_CHECK",
+      "objectKind": "Service",
+      "target": "istio-waypoint-service-default-retries",
+      "reason": "names a Service attached to a waypoint (its istio.io/use-waypoint label, else its Namespace's; none opts out) that no mesh VirtualService with http routes (in the Service's or the waypoint's namespace, host matching its hostname) and no HTTPRoute with the Service as parent routes — only that fallback route changes (httproute.go buildSidecarInboundHTTPRouteConfig@1.30.3); VirtualService and HTTPRoute routes already took the mesh default retry policy"
     },
     "quote": "The mesh config's defaultHttpRetryPolicy will apply to local services attached to waypoints.",
     "remediation": "Requests through a waypoint start being retried by the mesh default policy, as sidecars already did. For services where a retry is unsafe, set retries explicitly on their VirtualService (attempts: 0) before the upgrade.",

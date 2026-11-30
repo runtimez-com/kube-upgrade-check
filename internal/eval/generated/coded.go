@@ -451,7 +451,8 @@ func istioAppLabelsDiffer(_ map[string]any, labels map[string]string) []string {
 // GeneratedRuleEvaluator.codedCheck.
 func codedCheck(inv *inventory.Inventory, d catalog.Detection) outcome {
 	check := codedChecks[d.Target]
-	if check == nil {
+	oc, isObject := objectChecks[d.Target]
+	if check == nil && !isObject {
 		return declinedFor(d.ObjectKind, "no coded check named "+d.Target, "")
 	}
 	rows, applies, _, decline := subject(inv, d)
@@ -468,8 +469,17 @@ func codedCheck(inv *inventory.Inventory, d catalog.Detection) outcome {
 	var hits []row
 	var why []string
 	unjudged := 0
+	var joined joinedRows
+	if isObject {
+		joined = joinedFrom(inv)
+	}
 	for _, r := range rows {
-		found := check(r.spec, r.labels)
+		var found []string
+		if isObject {
+			found = oc.check(r, joined)
+		} else {
+			found = check(r.spec, r.labels)
+		}
 		if found == nil {
 			unjudged++
 			continue
@@ -490,8 +500,17 @@ func codedCheck(inv *inventory.Inventory, d catalog.Detection) outcome {
 		return fired(evidence, refs(hits), len(hits))
 	}
 	if unjudged > 0 {
-		return declinedFor(d.ObjectKind, fmt.Sprintf("%d of %d %s lack the fields coded check %s reads",
-			unjudged, len(rows), d.ObjectKind, d.Target), verifyList(d.ObjectKind))
+		reason := fmt.Sprintf("%d of %d %s lack the fields coded check %s reads", unjudged, len(rows), d.ObjectKind, d.Target)
+		if isObject && len(oc.joins) > 0 {
+			var kinds []string
+			for _, j := range oc.joins {
+				if !contains(kinds, j.kind) {
+					kinds = append(kinds, j.kind)
+				}
+			}
+			reason += ", or a kind it joins (" + strings.Join(kinds, ", ") + ") could not be read"
+		}
+		return declinedFor(d.ObjectKind, reason, verifyList(d.ObjectKind))
 	}
 	return clear()
 }

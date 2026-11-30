@@ -118,6 +118,10 @@ func projectIstioMesh(mesh string) map[string]any {
 	pmd, _ := dc["proxyMetadata"].(map[string]any)
 	_, set := pmd["ISTIO_META_DNS_AUTO_ALLOCATE"]
 	out["dnsAutoAllocateMetadataSet"] = set
+	// meshConfig.rootNamespace (the agent's since projection 5): where a mesh-wide PeerAuthentication lives.
+	if r, ok := m["rootNamespace"].(string); ok && dns1123Label.MatchString(r) {
+		out["rootNamespace"] = r
+	}
 	return out
 }
 

@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -214,6 +215,9 @@ func listCustomResources(ctx context.Context, c *cluster.Client, kind string, gv
 				Name:       item.GetName(),
 				Labels:     item.GetLabels(),
 				APIVersion: item.GetAPIVersion(),
+			}
+			if ts := item.GetCreationTimestamp(); !ts.IsZero() {
+				cr.CreatedAt = ts.UTC().Format(time.RFC3339)
 			}
 			// Annotation keys only. Values on these objects can carry arbitrary configuration,
 			// and a finding is printed to a terminal and pasted into tickets.

@@ -98,6 +98,12 @@ func Wants(cat *catalog.Catalog, currentVersion, targetVersion string, hops Hops
 			for _, kind := range d.ObjectKinds() {
 				want(kind, d)
 			}
+			// an object check reads its joined kinds too; their projectors supply what it reads
+			if oc, ok := objectChecks[d.Target]; ok && d.Kind == catalog.DetectCodedCheck {
+				for _, j := range oc.joins {
+					want(j.kind, catalog.Detection{Kind: catalog.DetectCodedCheck})
+				}
+			}
 		}
 		if s := rule.Scope; s != nil {
 			hint := catalog.Detection{Kind: s.Kind, ObjectKind: s.ObjectKind, Target: s.Target, Value: s.Value}
@@ -455,6 +461,7 @@ type row struct {
 	status    map[string]any
 	writtenAt []string
 	managers  []string
+	createdAt string // RFC 3339; empty when unknown
 }
 
 type rowState int
@@ -495,7 +502,7 @@ func rowsOf(inv *inventory.Inventory, kind string) ([]row, rowState, string) {
 			out = append(out, row{
 				kind: kind, ref: cr.Ref(), namespace: cr.Namespace, name: cr.Name, labels: cr.Labels,
 				annKeys: cr.AnnotationKeys, spec: cr.Spec, status: cr.Status,
-				writtenAt: cr.WrittenAt, managers: cr.Managers,
+				writtenAt: cr.WrittenAt, managers: cr.Managers, createdAt: cr.CreatedAt,
 			})
 		}
 		return out, rowsRead, ""

@@ -69,10 +69,11 @@ var projectors = map[string]projector{
 	"EnvoyFilter":     projectEnvoyFilter,
 
 	// Istio rules phase 3, the agent's 0.4.180 additions: counts, tokens and key names only.
-	"VirtualService": projectVirtualService,
-	"WasmPlugin":     projectWasmPlugin,
-	"IstioOperator":  projectIstioOperator,
-	"InferencePool":  projectInferencePool,
+	"VirtualService":     projectVirtualService,
+	"PeerAuthentication": projectPeerAuthentication,
+	"WasmPlugin":         projectWasmPlugin,
+	"IstioOperator":      projectIstioOperator,
+	"InferencePool":      projectInferencePool,
 
 	// Istio 1.30.8 / 1.31.4 / 1.32: counts and key names only, the agent's projection 6.
 	"AuthorizationPolicy": projectAuthorizationPolicy,
@@ -1487,6 +1488,7 @@ func projectServiceEntry(obj map[string]any, base map[string]any) map[string]any
 		delete(out, "resolution")
 	}
 	out["ports"] = serviceEntryPorts(spec)
+	out["hosts"] = stringList(spec["hosts"])
 	return out
 }
 
