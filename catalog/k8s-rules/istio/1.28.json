@@ -21,14 +21,10 @@
     "severity": "HIGH",
     "title": "InferencePool `endpointPickerRef.portNumber` becomes `endpointPickerRef.port.number`, and port 9002 is no longer assumed",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "InferencePool objects are not collected; their CRD is"
-    },
-    "scope": {
-      "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "CustomResourceDefinition",
-      "target": "group",
-      "value": "^inference\\.networking\\.(x-)?k8s\\.io$"
+      "kind": "CODED_CHECK",
+      "objectKind": "InferencePool",
+      "target": "istio-inferencepool-endpointpicker-port",
+      "reason": "the agent (0.4.180) reads which InferencePool API group a pool is stored in and whether its endpoint picker sets a port: istiod 1.28 reads only inference.networking.k8s.io/v1 (pilot/pkg/config/schema/gvk @1.28.0) and requires endpointPickerRef.port.number for a Service picker"
     },
     "quote": "In this version, `inferencePool.spec.endpointPickerRef.portNumber` field has been replaced with `inferencePool.spec.endpointPickerRef.port.number`. The `inferencePool.spec.endpointPickerRef.port` field is a non-pointer and required when `inferencePool.spec.endpointPickerRef.kind` is unset or \"Service\". The port number 9002 is no longer inferred.",
     "remediation": "Install the v1.0.0 Gateway API Inference Extension CRDs and rewrite every InferencePool: move `endpointPickerRef.portNumber` to `endpointPickerRef.port.number`, and set it explicitly (9002 is no longer the default) wherever `kind` is unset or `Service`.",

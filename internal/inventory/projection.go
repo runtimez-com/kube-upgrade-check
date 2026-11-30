@@ -68,6 +68,12 @@ var projectors = map[string]projector{
 	"DestinationRule": projectDestinationRule,
 	"EnvoyFilter":     projectEnvoyFilter,
 
+	// Istio rules phase 3, the agent's 0.4.180 additions: counts, tokens and key names only.
+	"VirtualService": projectVirtualService,
+	"WasmPlugin":     projectWasmPlugin,
+	"IstioOperator":  projectIstioOperator,
+	"InferencePool":  projectInferencePool,
+
 	// Istio 1.30.8 / 1.31.4 / 1.32: counts and key names only, the agent's projection 6.
 	"AuthorizationPolicy": projectAuthorizationPolicy,
 	"ProxyConfig":         projectProxyConfig,
@@ -398,6 +404,9 @@ func projectDestinationRule(obj map[string]any, base map[string]any) map[string]
 		}
 	}
 	out["trafficPolicy"] = tp
+	// Phase 3: subset names (the duplicate-subsets check) and the retryBudget blocks with no percent.
+	out["subsets"] = subsetNames(spec)
+	out["retryBudgetDefaultPercentCount"] = retryBudgetsWithoutPercent(spec)
 	return out
 }
 
@@ -428,10 +437,12 @@ func projectEnvoyFilter(obj map[string]any, base map[string]any) map[string]any 
 		patch["filterNames"] = names
 		patches = append(patches, patch)
 	}
-	return map[string]any{
+	out := map[string]any{
 		"configPatches":        patches,
 		"workloadSelectorKeys": toAny(sortedKeys(mapAt(spec, "workloadSelector", "labels"))),
 	}
+	envoyFilterCounts(spec, out)
+	return out
 }
 
 // collectEnvoyFilterNames walks an EnvoyFilter match block (listener → filterChain → filter →
@@ -1469,6 +1480,13 @@ func projectServiceEntry(obj map[string]any, base map[string]any) map[string]any
 	out["addressCount"] = len(addrs)
 	out["addressCidrCount"] = cidr
 	out["statusAddressCount"] = len(listAt(status, "addresses"))
+	// Phase 3: resolution and ports[] on every row, as the agent writes them (the NONE-targetPort check).
+	if r, ok := spec["resolution"].(string); ok {
+		out["resolution"] = r
+	} else {
+		delete(out, "resolution")
+	}
+	out["ports"] = serviceEntryPorts(spec)
 	return out
 }
 

@@ -71,14 +71,10 @@
     "severity": "MEDIUM",
     "title": "A `resolution: NONE` ServiceEntry now honours `ports[].targetPort`",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the projection carries a ServiceEntry's resolution and its ports' targetPort, but not both in one predicate; candidates are the entries with a targetPort"
-    },
-    "scope": {
-      "kind": "SPEC_PATH_MATCHES",
+      "kind": "CODED_CHECK",
       "objectKind": "ServiceEntry",
-      "target": "ports[].targetPort",
-      "value": "^\\d+$"
+      "target": "istio-se-none-targetport",
+      "reason": "reads a ServiceEntry's resolution and ports[].targetPort together: resolution NONE (or unset, Istio's default) with a targetPort on any port; a port list at the agent's cap of 50 with none is not judged"
     },
     "quote": "`ServiceEntry` with `resolution: NONE` previously ignored any `targetPort` specifier. In this release, the `targetPort` is now respected.",
     "remediation": "Check every `resolution: NONE` (or resolution-less) ServiceEntry that sets a `targetPort` different from its `number`: traffic now goes to `targetPort`. Remove the `targetPort` to keep the old routing, or install with `compatibilityVersion: 1.21` — a stopgap: 1.25 drops that profile and the `ENABLE_RESOLUTION_NONE_TARGET_PORT` flag without a release note.",
@@ -89,14 +85,11 @@
     "severity": "LOW",
     "title": "`values.cni.privileged` is removed from the istio-cni chart",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "a Helm/IstioOperator value; the node agent's rendered securityContext does not say which value produced it"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "DaemonSet",
-      "target": "containers[].image",
-      "value": "(^|/)(istio|istio-release|registry\\.istio\\.io/release)/install-cni([:@]|$)"
+      "objectKind": "IstioOperator",
+      "target": "valueKeysSet[]",
+      "value": "^values\\.cni\\.privileged$",
+      "reason": "the agent (0.4.180) lists whether an IstioOperator sets values.cni.privileged — never its value; a Helm install keeps its values in the release, which is not collected, so with no IstioOperator the rule is not judged"
     },
     "quote": "**Removed** `values.cni.privileged` flag from `istio-cni` node agent chart in favor of feature-specific permissions.",
     "remediation": "Drop `cni.privileged` from your values or IstioOperator for tidiness; the 1.22 chart ignores it (the API field is only deprecated, so istioctl still accepts it) and the node agent declares the capabilities it needs itself.",
@@ -107,14 +100,11 @@
     "severity": "MEDIUM",
     "title": "The `external` install profile is removed — use `remote`",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the profile is an install-time input; only an IstioOperator resource records it on the cluster"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "CustomResourceDefinition",
-      "target": "group",
-      "value": "^install\\.istio\\.io$"
+      "objectKind": "IstioOperator",
+      "target": "profile",
+      "value": "^external$",
+      "reason": "the agent (0.4.180) reads an IstioOperator's profile as a name token; a Helm install keeps its values in the release, which is not collected, so with no IstioOperator the rule is not judged"
     },
     "quote": "**Removed** deprecated `external` profile, use `remote` profile instead for installation.",
     "remediation": "Change `profile: external` to `profile: remote` in the IstioOperator, values file or `istioctl install --set profile=` invocation that installs the remote cluster; an install that still names `external` fails at 1.22.",
@@ -188,8 +178,10 @@
     "severity": "MEDIUM",
     "title": "DestinationRules with duplicate subset names are rejected by the validating webhook — existing objects keep working until re-applied",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "a DestinationRule's subsets are not projected (host and trafficPolicy keys only); the command finds the duplicates exactly"
+      "kind": "CODED_CHECK",
+      "objectKind": "DestinationRule",
+      "target": "istio-dr-duplicate-subsets",
+      "reason": "reads every DestinationRule's subsets[].name (projected by every agent since Istio projection 2) and names one whose subset names repeat; a subset list at the agent's cap of 50 with no repeat is not judged"
     },
     "quote": "**Added** rejecting DestinationRules with duplicate subset names.",
     "remediation": "Objects already in the cluster are not touched, but the next `kubectl apply`, Helm upgrade or GitOps sync of a DestinationRule that repeats a subset name fails admission with `duplicate subset names`, and Argo CD / Flux report the application out of sync. Dedupe the subsets before upgrading istiod.",
@@ -200,8 +192,11 @@
     "severity": "LOW",
     "title": "An empty `prefix` match in a VirtualService HTTP route is rejected by the validating webhook from 1.22",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "VirtualService match blocks are not projected; the command finds the empty prefixes exactly"
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "VirtualService",
+      "target": "emptyPrefixMatchCount",
+      "value": "^[1-9]",
+      "reason": "the agent (0.4.180) counts the http[].match[].uri.prefix values that are the empty string, over the whole route list"
     },
     "quote": "**Fixed** empty prefix match in `HTTPMatchRequest` not rejected by the validating webhook.",
     "remediation": "A VirtualService whose `http[].match[].uri.prefix` is the empty string was accepted before and is refused on its next apply or GitOps sync. Use `prefix: /` (which is what an empty prefix matched) before upgrading.",

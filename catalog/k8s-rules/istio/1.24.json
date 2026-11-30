@@ -63,14 +63,11 @@
     "severity": "LOW",
     "title": "Long-dead Helm values are gone from the API (removed at 1.23, announced at 1.24) — an IstioOperator or values file still setting them fails `istioctl` validation",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "values are install-time input; only an IstioOperator resource keeps them on the cluster"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "CustomResourceDefinition",
-      "target": "group",
-      "value": "^install\\.istio\\.io$"
+      "objectKind": "IstioOperator",
+      "target": "valueKeysSet[]",
+      "value": "^values\\.(pilot\\.(configNamespace|configSource|enableProtocolSniffingForOutbound|enableProtocolSniffingForInbound|useMCP)|global\\.(autoscalingV2API|configRootNamespace|defaultConfigVisibilitySettings|useMCP)|sidecarInjectorWebhook\\.(objectSelector|useLegacySelectors))$",
+      "reason": "the agent (0.4.180) lists which of the removed value keys an IstioOperator sets — never a value; a Helm install keeps its values in the release, which is not collected, so with no IstioOperator the rule is not judged"
     },
     "quote": "Removed fields are: pilot.configNamespace, pilot.configSource, pilot.enableProtocolSniffingForOutbound, pilot.enableProtocolSniffingForInbound, pilot.useMCP, global.autoscalingV2API, global.configRootNamespace, global.defaultConfigVisibilitySettings, global.useMCP, sidecarInjectorWebhook.objectSelector and sidecarInjectorWebhook.useLegacySelectors.",
     "remediation": "Delete the listed keys from values files and IstioOperator resources; they had no effect already. Helm ignores them silently, but `istioctl install`/`upgrade` validates values against the API and has rejected these fields since 1.23 (the note was only written at 1.24).",
@@ -195,14 +192,11 @@
     "severity": "MEDIUM",
     "title": "The default retry policy no longer retries HTTP 503",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the change applies to routes WITHOUT a retries block, an absence the projection cannot list; the istiod Deployment carrying the opt-out is the subject"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "Deployment",
-      "target": "containers[].image",
-      "value": "(^|/)(istio|istio-release|registry\\.istio\\.io/release)/pilot([:@]|$)"
+      "target": "containers[].istioEnv.EXCLUDE_UNSAFE_503_FROM_DEFAULT_RETRY",
+      "value": "^(1|t|T|TRUE|true|True|unset|other|fromRef)$",
+      "reason": "the agent (0.4.180) reads istiod's EXCLUDE_UNSAFE_503_FROM_DEFAULT_RETRY as a bool token: unless it is false, every route without its own retries stops retrying on 503 — istiod is named as the switch, the routes are every route without a retries block"
     },
     "quote": "**Fixed** default retry policy to exclude retries on 503 which is potentially unsafe for idempotent requets. It can be reverted by setting \"EXCLUDE_UNSAFE_503_FROM_DEFAULT_RETRY\" to false.",
     "remediation": "Routes without an explicit `retries` block stop retrying 503 responses at 1.24. Where that retry was relied on, add `retries.retryOn: \"503,…\"` to the VirtualService route (the durable fix) or set `EXCLUDE_UNSAFE_503_FROM_DEFAULT_RETRY=false` on istiod — a stopgap only: the flag is removed at 1.27 with the 1.23 compatibility profile, without a release note.",

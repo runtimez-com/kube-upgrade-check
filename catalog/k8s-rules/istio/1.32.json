@@ -111,14 +111,10 @@
     "severity": "LOW",
     "title": "An EnvoyFilter LISTENER_FILTER MERGE patch now lands only on the listener filters it matches",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "applyTo and operation are projected per patch but one predicate cannot require both on the SAME patch; EnvoyFilters with a LISTENER_FILTER patch are the population"
-    },
-    "scope": {
-      "kind": "SPEC_PATH_MATCHES",
+      "kind": "CODED_CHECK",
       "objectKind": "EnvoyFilter",
-      "target": "configPatches[].applyTo",
-      "value": "^LISTENER_FILTER$"
+      "target": "istio-envoyfilter-listener-filter-merge",
+      "reason": "reads each patch's applyTo and operation together and names an EnvoyFilter with a LISTENER_FILTER MERGE patch; a patch list at the agent's cap of 50 with none is not judged"
     },
     "quote": "**Fixed** an `EnvoyFilter` `LISTENER_FILTER` `MERGE` patch corrupting the listener filters shared by all proxies and being applied to listener filters that did not match `match.listener.listenerFilter`.",
     "remediation": "Up to 1.31 such a MERGE also changed listener filters it did not match, and on proxies outside its workloadSelector. From 1.32.0 it applies only where it matches, so any proxy that was quietly relying on the stray merge loses it. Check each listed EnvoyFilter's match.listener.listenerFilter and workloadSelector name every proxy that needs the merge.",
@@ -129,14 +125,11 @@
     "severity": "LOW",
     "title": "Envoy 1.40: an exhausted shadow_mode local rate-limit descriptor no longer exempts the request from the enforced ones",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the local_ratelimit typed_config (descriptors, shadow_mode) is not projected; EnvoyFilters that insert envoy.filters.http.local_ratelimit are the population"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "EnvoyFilter",
-      "target": "configPatches[].filterNames[]",
-      "value": "^envoy\\.filters\\.http\\.local_ratelimit$"
+      "target": "localRateLimitShadowModeCount",
+      "value": "^[1-9]",
+      "reason": "the agent (0.4.180) counts shadow_mode: true descriptors inside patches that insert or merge envoy.filters.http.local_ratelimit"
     },
     "quote": "Fixed a bug in the local rate limiter where an exhausted ``shadow_mode: true`` descriptor would short-circuit descriptor evaluation and prevent the remaining enforced descriptors and the default token bucket from being consumed. Requests that were previously allowed by this bypass may now be rate limited.",
     "remediation": "Only local rate limits with a shadow_mode: true descriptor are affected. From 1.32.0 (Envoy 1.40) the enforced descriptors and the default bucket keep counting after a shadow descriptor runs out, so requests that slipped through can now get 429. Re-check those limits before upgrading; the runtime guard envoy.reloadable_features.local_ratelimit_shadow_mode_no_short_circuit=false (meshConfig.defaultConfig.runtimeValues or the proxy.istio.io/config annotation) restores the old behaviour for a release.",

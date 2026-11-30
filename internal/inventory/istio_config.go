@@ -162,6 +162,8 @@ var istioEnvShapes = map[string]*regexp.Regexp{
 	"JWT_POLICY":                          regexp.MustCompile(`^(first-party-jwt|third-party-jwt)$`),
 	"PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS": goBool,
 	"PILOT_SEND_UNHEALTHY_ENDPOINTS":      goBool,
+	// pilot/pkg/features/pilot.go @1.24.0 (default true; gone by 1.32).
+	"EXCLUDE_UNSAFE_503_FROM_DEFAULT_RETRY": goBool,
 }
 
 // projectIstioEnv: every allow-listed name → its value when it has the name's shape, else "unset",

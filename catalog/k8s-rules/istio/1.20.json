@@ -39,14 +39,18 @@
     "severity": "MEDIUM",
     "title": "The in-cluster operator can no longer install the ambient profile",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "IstioOperator resources are not collected; only the operator's own Deployment and the CRD are visible"
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "IstioOperator",
+      "target": "profile",
+      "value": "^ambient$",
+      "reason": "the agent (0.4.180) reads an IstioOperator's profile as a name token"
     },
-    "scope": {
+    "gate": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "Deployment",
       "target": "containers[].image",
-      "value": "(^|/)(istio|istio-release|registry\\.istio\\.io/release)/operator([:@]|$)"
+      "value": "(^|/)(istio|istio-release|registry\\.istio\\.io/release)/operator([:@]|$)",
+      "reason": "only the in-cluster operator installs from an IstioOperator object"
     },
     "quote": "**Removed** support for installing `ambient` profile with in-cluster operator.",
     "remediation": "An `IstioOperator` resource with `spec.profile: ambient` that is reconciled by the in-cluster operator stops installing at 1.20. Move the ambient install to `istioctl install` or the Helm charts (istio-cni, ztunnel, istiod with `profile=ambient`); the in-cluster operator itself is deprecated.",

@@ -1,6 +1,7 @@
 package generated
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -400,5 +401,84 @@ func TestIstioZtunnelSingleWorkerCodedCheck(t *testing.T) {
 	}
 	if got := istioZtunnelSingleWorker(zt("1e3m")); got != nil {
 		t.Errorf("unreadable quantity: got %#v, want unjudged", got)
+	}
+}
+
+func TestIstioPhase3CodedChecks(t *testing.T) {
+	sub := func(names ...string) map[string]any {
+		s := []any{}
+		for _, n := range names {
+			s = append(s, map[string]any{"name": n})
+		}
+		return map[string]any{"subsets": s}
+	}
+	if got := istioDuplicateSubsets(sub("v1", "v2", "v1")); len(got) != 1 || got[0] != "subset name repeated: v1" {
+		t.Errorf("dup: %#v", got)
+	}
+	if got := istioDuplicateSubsets(sub("v1", "v2")); got == nil || len(got) != 0 {
+		t.Errorf("clean: %#v", got)
+	}
+	fifty := make([]string, 50)
+	for i := range fifty {
+		fifty[i] = "s" + strconv.Itoa(i)
+	}
+	if got := istioDuplicateSubsets(sub(fifty...)); got != nil {
+		t.Errorf("at the cap: %#v, want unjudged", got)
+	}
+	if got := istioDuplicateSubsets(map[string]any{}); got != nil {
+		t.Errorf("no subsets: %#v", got)
+	}
+
+	port := func(target bool) map[string]any {
+		p := map[string]any{"number": int64(80)}
+		if target {
+			p["targetPort"] = int64(8080)
+		}
+		return p
+	}
+	for name, spec := range map[string]map[string]any{
+		"unset": {"ports": []any{port(true)}}, "NONE": {"resolution": "NONE", "ports": []any{port(false), port(true)}}} {
+		if got := istioNoneResolutionTargetPort(spec); len(got) != 1 {
+			t.Errorf("%s: %#v", name, got)
+		}
+	}
+	for name, spec := range map[string]map[string]any{
+		"DNS": {"resolution": "DNS", "ports": []any{port(true)}}, "no target": {"resolution": "NONE", "ports": []any{port(false)}}} {
+		if got := istioNoneResolutionTargetPort(spec); got == nil || len(got) != 0 {
+			t.Errorf("%s: %#v, want clean", name, got)
+		}
+	}
+	if got := istioNoneResolutionTargetPort(map[string]any{"resolution": "NONE"}); got != nil {
+		t.Errorf("no ports: %#v", got)
+	}
+
+	patch := func(applyTo, op string) map[string]any { return map[string]any{"applyTo": applyTo, "operation": op} }
+	if got := istioListenerFilterMerge(map[string]any{"configPatches": []any{patch("HTTP_FILTER", "MERGE"), patch("LISTENER_FILTER", "MERGE")}}); len(got) != 1 ||
+		got[0] != "configPatches[1] LISTENER_FILTER MERGE" {
+		t.Errorf("merge: %#v", got)
+	}
+	if got := istioListenerFilterMerge(map[string]any{"configPatches": []any{patch("LISTENER_FILTER", "INSERT_FIRST"), patch("HTTP_FILTER", "MERGE")}}); got == nil || len(got) != 0 {
+		t.Errorf("split: %#v, want clean", got)
+	}
+
+	pool := func(group, ref, kind string, port, portNumber bool) map[string]any {
+		return map[string]any{"apiGroup": group, "ref": ref, "kind": kind, "portSet": port, "portNumberSet": portNumber}
+	}
+	v1, alpha := "inference.networking.k8s.io", "inference.networking.x-k8s.io"
+	for name, spec := range map[string]map[string]any{
+		"alpha": pool(alpha, "extensionRef", "unset", false, true), "pre-v1 field": pool(v1, "endpointPickerRef", "Service", false, true),
+		"no port": pool(v1, "endpointPickerRef", "unset", false, false), "no ref": pool(v1, "none", "unset", false, false)} {
+		if got := istioInferencePoolPort(spec); len(got) != 1 {
+			t.Errorf("%s: %#v", name, got)
+		}
+	}
+	for name, spec := range map[string]map[string]any{
+		"ok": pool(v1, "endpointPickerRef", "Service", true, false), "custom kind": pool(v1, "endpointPickerRef", "other", false, false)} {
+		if got := istioInferencePoolPort(spec); got == nil || len(got) != 0 {
+			t.Errorf("%s: %#v, want clean", name, got)
+		}
+	}
+	if got := istioInferencePoolPort(map[string]any{}); got != nil {
+		t.Errorf("unprojected: %#v", got)
 	}
 }

@@ -177,11 +177,129 @@ func anyContains(items []string, sub string) bool {
 // projection lacks what it reads (never judged), empty when clean, else what is wrong, one line
 // each. Mirrors the backend's CodedChecks; catalog.CodedCheckIDs lists the same ids.
 var codedChecks = map[string]func(spec map[string]any, labels map[string]string) []string{
-	"karpenter-kubelet-fields-unsupported": onSpec(karpenterKubeletUnsupported),
-	"istio-app-labels-differ":              istioAppLabelsDiffer,
-	"istio-cacerts-incomplete":             onSpec(istioCacertsIncomplete),
-	"istio-implicit-zipkin-tracing":        onSpec(istioImplicitZipkin),
-	"istio-ztunnel-single-worker":          onSpec(istioZtunnelSingleWorker),
+	"karpenter-kubelet-fields-unsupported":    onSpec(karpenterKubeletUnsupported),
+	"istio-app-labels-differ":                 istioAppLabelsDiffer,
+	"istio-cacerts-incomplete":                onSpec(istioCacertsIncomplete),
+	"istio-implicit-zipkin-tracing":           onSpec(istioImplicitZipkin),
+	"istio-ztunnel-single-worker":             onSpec(istioZtunnelSingleWorker),
+	"istio-dr-duplicate-subsets":              onSpec(istioDuplicateSubsets),
+	"istio-se-none-targetport":                onSpec(istioNoneResolutionTargetPort),
+	"istio-envoyfilter-listener-filter-merge": onSpec(istioListenerFilterMerge),
+	"istio-inferencepool-endpointpicker-port": onSpec(istioInferencePoolPort),
+}
+
+// istioAgentListCap is the agent's cap on subsets, ServiceEntry ports and EnvoyFilter patches: a list at it with no
+// hit is not judged, here as in the backend, so both products settle the same rule the same way.
+const istioAgentListCap = 50
+
+// istioDuplicateSubsets: a DestinationRule with two subsets of one name (rejected from 1.22).
+// Mirrors CodedChecks.duplicateSubsets.
+func istioDuplicateSubsets(spec map[string]any) []string {
+	subsets, ok := spec["subsets"].([]any)
+	if !ok {
+		return nil
+	}
+	seen, repeated := map[string]bool{}, map[string]bool{}
+	for _, s := range subsets {
+		if sm, ok := s.(map[string]any); ok {
+			if name, ok := sm["name"].(string); ok {
+				if seen[name] {
+					repeated[name] = true
+				}
+				seen[name] = true
+			}
+		}
+	}
+	if len(repeated) > 0 {
+		names := make([]string, 0, len(repeated))
+		for n := range repeated {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		return []string{"subset name repeated: " + strings.Join(names, ", ")}
+	}
+	if len(subsets) >= istioAgentListCap {
+		return nil
+	}
+	return []string{}
+}
+
+// istioNoneResolutionTargetPort: resolution NONE (or unset) and a targetPort on a port — honoured from 1.22.
+// Mirrors CodedChecks.noneResolutionTargetPort.
+func istioNoneResolutionTargetPort(spec map[string]any) []string {
+	ports, ok := spec["ports"].([]any)
+	if !ok {
+		return nil
+	}
+	resolution, set := spec["resolution"]
+	if set && resolution != nil && resolution != "NONE" {
+		return []string{}
+	}
+	var withTarget []string
+	for _, p := range ports {
+		if pm, ok := p.(map[string]any); ok && pm["targetPort"] != nil {
+			withTarget = append(withTarget, fmt.Sprint(pm["number"]))
+		}
+	}
+	if len(withTarget) > 0 {
+		r := "NONE"
+		if !set || resolution == nil {
+			r = "unset (NONE)"
+		}
+		return []string{"resolution " + r + " and a targetPort on port " + strings.Join(withTarget, ", ") +
+			": 1.22 starts sending to the targetPort"}
+	}
+	if len(ports) >= istioAgentListCap {
+		return nil
+	}
+	return []string{}
+}
+
+// istioListenerFilterMerge: one patch with applyTo LISTENER_FILTER and operation MERGE (scoped from 1.32).
+// Mirrors CodedChecks.listenerFilterMerge.
+func istioListenerFilterMerge(spec map[string]any) []string {
+	patches, ok := spec["configPatches"].([]any)
+	if !ok {
+		return nil
+	}
+	hits := []string{}
+	for i, p := range patches {
+		if pm, ok := p.(map[string]any); ok && pm["applyTo"] == "LISTENER_FILTER" && pm["operation"] == "MERGE" {
+			hits = append(hits, fmt.Sprintf("configPatches[%d] LISTENER_FILTER MERGE", i))
+		}
+	}
+	if len(hits) > 0 {
+		return hits
+	}
+	if len(patches) >= istioAgentListCap {
+		return nil
+	}
+	return []string{}
+}
+
+// istioInferencePoolPort: a pool in the alpha group (istiod reads only the GA group from 1.28), on the pre-v1
+// portNumber, or a Service picker without port.number. Mirrors CodedChecks.inferencePoolPort.
+func istioInferencePoolPort(spec map[string]any) []string {
+	group, ok := spec["apiGroup"].(string)
+	if !ok {
+		return nil
+	}
+	if group == "inference.networking.x-k8s.io" {
+		return []string{"inference.networking.x-k8s.io/v1alpha2 pool: istiod reads only inference.networking.k8s.io/v1 from 1.28"}
+	}
+	if group != "inference.networking.k8s.io" {
+		return []string{}
+	}
+	if spec["portNumberSet"] == true {
+		return []string{"endpointPickerRef.portNumber: replaced by endpointPickerRef.port.number"}
+	}
+	if spec["ref"] == "none" {
+		return []string{"no endpointPickerRef"}
+	}
+	if kind := spec["kind"]; (kind == "unset" || kind == "Service") && spec["portSet"] == false {
+		return []string{fmt.Sprintf("endpointPickerRef of kind %v without port.number: 9002 is no longer inferred", kind)}
+	}
+	return []string{}
 }
 
 // tracingProviderTypes are the meshConfig extension-provider kinds that are tracers.

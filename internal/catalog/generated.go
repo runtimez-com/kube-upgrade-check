@@ -136,11 +136,15 @@ const (
 // CodedCheckIDs is every CODED_CHECK target the evaluator implements. Mirrors the backend's
 // CodedChecks registry; a rule naming anything else is a catalog defect.
 var CodedCheckIDs = map[string]bool{
-	"karpenter-kubelet-fields-unsupported": true,
-	"istio-app-labels-differ":              true,
-	"istio-cacerts-incomplete":             true,
-	"istio-implicit-zipkin-tracing":        true,
-	"istio-ztunnel-single-worker":          true,
+	"karpenter-kubelet-fields-unsupported":    true,
+	"istio-app-labels-differ":                 true,
+	"istio-cacerts-incomplete":                true,
+	"istio-implicit-zipkin-tracing":           true,
+	"istio-ztunnel-single-worker":             true,
+	"istio-dr-duplicate-subsets":              true,
+	"istio-se-none-targetport":                true,
+	"istio-envoyfilter-listener-filter-merge": true,
+	"istio-inferencepool-endpointpicker-port": true,
 }
 
 // KnownDetectionKinds is every kind the pipeline can emit. A rule naming anything else is a

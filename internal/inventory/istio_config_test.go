@@ -120,7 +120,8 @@ func TestProjectIstioEnvAndCpuLimitOnContainers(t *testing.T) {
 		map[string]any{"name": "registry-host", "image": "pilot:5000/app:1"},
 	}, false)
 	c0 := containers[0].(map[string]any)
-	wantEnv := map[string]any{"JWT_POLICY": "first-party-jwt", "PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS": "other", "PILOT_SEND_UNHEALTHY_ENDPOINTS": "fromRef"}
+	wantEnv := map[string]any{"JWT_POLICY": "first-party-jwt", "PILOT_AUTO_SEND_UNHEALTHY_ENDPOINTS": "other", "PILOT_SEND_UNHEALTHY_ENDPOINTS": "fromRef",
+		"EXCLUDE_UNSAFE_503_FROM_DEFAULT_RETRY": "unset"}
 	if !reflect.DeepEqual(c0["istioEnv"], wantEnv) {
 		t.Errorf("istioEnv: got %#v", c0["istioEnv"])
 	}
