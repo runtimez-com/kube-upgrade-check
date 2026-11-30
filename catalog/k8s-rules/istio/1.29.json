@@ -95,15 +95,10 @@
     "severity": "LOW",
     "title": "A TLSRoute's hostnames are narrowed to the listener's hostname",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "TLSRoute hostnames and the Gateway listeners they attach to are not compared; the TLSRoute CRD is the subject"
-    },
-    "scope": {
-      "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "CustomResourceDefinition",
-      "target": "group",
-      "value": "^gateway\\.networking\\.k8s\\.io$",
-      "objectName": "^tlsroutes\\.gateway\\.networking\\.k8s\\.io$"
+      "kind": "CODED_CHECK",
+      "objectKind": "TLSRoute",
+      "target": "istio-tlsroute-hostname-narrower-listener",
+      "reason": "names a TLSRoute whose wildcard hostname is broader than the hostname of a TLS listener it attaches to on an Istio-controlled Gateway (the Gateway API route rows every agent ships, parents resolved to their Gateway's controller and listeners); a parent the agent could not resolve leaves the route not judged"
     },
     "quote": "Previously, a TLSRoute with a broad hostname (e.g. `*.com`) attached to a listener with a narrower hostname (e.g. `*.example.com`) would incorrectly match the full route hostname instead of only the intersection (`*.example.com`), as required by the Gateway API spec.",
     "remediation": "SNI names a TLSRoute matched only because its hostname was broader than the listener's stop matching after the upgrade. Make each TLSRoute's hostnames fall within its listener's hostname, or widen the listener.",
@@ -163,13 +158,10 @@
     "severity": "LOW",
     "title": "A waypoint applies the routes of every VirtualService for a host, not only the first",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "which hosts have more than one VirtualService behind a waypoint is not compared; namespaces and Services using a waypoint are the population"
-    },
-    "scope": {
-      "kind": "LABEL_KEY_PRESENT",
-      "objectKind": "Namespace|Service",
-      "target": "istio.io/use-waypoint"
+      "kind": "CODED_CHECK",
+      "objectKind": "Service",
+      "target": "istio-waypoint-service-several-virtualservices",
+      "reason": "names a Service attached to a waypoint (its istio.io/use-waypoint label, else its Namespace's) whose host more than one mesh VirtualService routes"
     },
     "quote": "applying multiple VirtualService for the same hostname to waypoints.",
     "remediation": "Before the fix a waypoint used one VirtualService per host (as sidecars still do); after it, the routes of every VirtualService for that host are appended, gateway-style. A second, forgotten VirtualService for a waypoint-served host starts routing traffic. Before upgrading, make sure each such host has exactly the VirtualServices you mean.",
@@ -207,15 +199,10 @@
     "severity": "LOW",
     "title": "Gateway API CORS filters answer preflights from unlisted origins themselves and parse origins strictly",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "HTTPRoute CORS filters are not projected; the HTTPRoute CRD is the subject"
-    },
-    "scope": {
-      "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "CustomResourceDefinition",
-      "target": "group",
-      "value": "^gateway\\.networking\\.k8s\\.io$",
-      "objectName": "^httproutes\\.gateway\\.networking\\.k8s\\.io$"
+      "kind": "CODED_CHECK",
+      "objectKind": "HTTPRoute",
+      "target": "istio-httproute-cors-filter",
+      "reason": "names an HTTPRoute with a CORS filter (on a rule or a backendRef) that an Istio controller serves (the Gateway API route rows every agent ships, parents resolved to their Gateway's controller and listeners); a parent the agent could not resolve leaves the route not judged"
     },
     "quote": "properly parse Gateway API Cors origin when wildcard is used, and ignore unmatched preflights.",
     "coversNotes": [
@@ -234,14 +221,10 @@
     "severity": "LOW",
     "title": "ztunnel resolves a hostname shared by a Service and ServiceEntries to the canonical one",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "which client namespaces define their own ServiceEntry for the host is not compared; ServiceEntries naming an in-cluster .svc host (the ones a Kubernetes Service now outranks) are the population"
-    },
-    "scope": {
-      "kind": "SPEC_PATH_MATCHES",
+      "kind": "CODED_CHECK",
       "objectKind": "ServiceEntry",
-      "target": "hosts[]",
-      "value": "\\.svc(\\.[a-z0-9.-]+)?$"
+      "target": "istio-serviceentry-redeclares-service-host",
+      "reason": "names a ServiceEntry whose host is <name>.<namespace>.svc[.<domain>] of a Service that exists"
     },
     "gate": {
       "kind": "IMAGE_REPOSITORY_PRESENT",
@@ -261,14 +244,10 @@
     "severity": "LOW",
     "title": "ztunnel attributes inbound traffic for a shared hostname to the canonical Service",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "which client namespaces define their own ServiceEntry for the host is not compared; ServiceEntries naming an in-cluster .svc host (the ones a Kubernetes Service now outranks) are the population"
-    },
-    "scope": {
-      "kind": "SPEC_PATH_MATCHES",
+      "kind": "CODED_CHECK",
       "objectKind": "ServiceEntry",
-      "target": "hosts[]",
-      "value": "\\.svc(\\.[a-z0-9.-]+)?$"
+      "target": "istio-serviceentry-redeclares-service-host",
+      "reason": "names a ServiceEntry whose host is <name>.<namespace>.svc[.<domain>] of a Service that exists"
     },
     "gate": {
       "kind": "IMAGE_REPOSITORY_PRESENT",

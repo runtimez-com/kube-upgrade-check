@@ -61,13 +61,10 @@
     "severity": "MEDIUM",
     "title": "Auto-registered WorkloadEntries created before the fix (1.29.6 / 1.30.3 / 1.31.0) stay on plaintext until re-registered or labelled `networking.istio.io/tunnel=http`",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the affected entries are auto-registered AND missing the tunnel label — two conditions on one object the vocabulary cannot combine; the auto-registered entries are the candidates"
-    },
-    "scope": {
-      "kind": "ANNOTATION_KEY_PRESENT",
+      "kind": "CODED_CHECK",
       "objectKind": "WorkloadEntry",
-      "target": "istio.io/autoRegistrationGroup"
+      "target": "istio-workloadentry-autoregistered-no-tunnel-label",
+      "reason": "names a WorkloadEntry carrying the istio.io/autoRegistrationGroup annotation and no networking.istio.io/tunnel label — both on every collected row"
     },
     "quote": "workloads auto-registered before upgrading continue to be reached over plaintext until either they re-register (reconnect a fresh instance) or the label (`networking.istio.io/tunnel=http`) is added to their existing WorkloadEntry.",
     "remediation": "Only meshes where VM proxies speak HBONE are affected: ambient-enrolled VMs, or sidecar meshes running with `ENABLE_HBONE=true` on the proxy and `PILOT_ENABLE_SIDECAR_HBONE_LISTENING=true` on istiod. There, for each auto-registered WorkloadEntry (annotated `istio.io/autoRegistrationGroup`) without the `networking.istio.io/tunnel` label, restart the VM/proxy so it re-registers, or add the label by hand — until then that workload is reached over plaintext. A plain sidecar mesh's unlabelled entries are correct as they are.",
@@ -366,14 +363,10 @@
     "severity": "MEDIUM",
     "title": "Ambient: a port-level STRICT PeerAuthentication on a PERMISSIVE or DISABLE workload is now enforced under a mesh-wide STRICT policy (GHSA-rr2c-p22p-6r9r)",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the condition spans three PeerAuthentications (the workload's, its namespace's, the root namespace's) and a port; PeerAuthentications with a PERMISSIVE or DISABLE top-level mode are the population"
-    },
-    "scope": {
-      "kind": "SPEC_PATH_MATCHES",
+      "kind": "CODED_CHECK",
       "objectKind": "PeerAuthentication",
-      "target": "mtls.mode",
-      "value": "^(PERMISSIVE|DISABLE)$"
+      "target": "istio-peerauthentication-port-strict-under-mesh-strict",
+      "reason": "names a workload PeerAuthentication with mode PERMISSIVE or DISABLE and a STRICT port, in a namespace with no namespace-wide policy (or one with mode unset), under a STRICT namespace-wide policy in the root namespace (meshConfig.rootNamespace, else istio-system) — the condition authorization.go convertPeerAuthentication mis-grouped before 1.30.8 / 1.31.4"
     },
     "gate": {
       "kind": "IMAGE_REPOSITORY_PRESENT",

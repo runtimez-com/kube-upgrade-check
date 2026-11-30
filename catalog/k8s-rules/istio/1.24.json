@@ -32,12 +32,10 @@
     "severity": "MEDIUM",
     "title": "Conflict resolution is now the same with and without a `Sidecar` resource — meshes using `Sidecar` may pick a different Service for a duplicated hostname",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "whether a hostname is defined twice is a cross-object comparison; the visible population is the namespaces that carry a Sidecar resource"
-    },
-    "scope": {
-      "kind": "KIND_PRESENT",
-      "objectKind": "Sidecar"
+      "kind": "CODED_CHECK",
+      "objectKind": "ServiceEntry",
+      "target": "istio-duplicate-host-with-sidecar",
+      "reason": "names a ServiceEntry whose host is also a Service, or a ServiceEntry in another namespace, when the cluster has a Sidecar resource (which workloads the Sidecars select is not compared)"
     },
     "quote": "New behavior: prefer the Service in the same namespace as the proxy, then the Kubernetes Service (not ServiceEntry), else pick an arbitrary one.",
     "remediation": "Where a hostname is defined more than once (a Service and a ServiceEntry, or the same Gateway API route in several namespaces) and workloads have a `Sidecar` resource, the preferred definition may change at 1.24 as the note's table describes. Review duplicated hosts in namespaces with a Sidecar; `PILOT_UNIFIED_SIDECAR_SCOPE=false` on istiod restores the old behaviour temporarily.",

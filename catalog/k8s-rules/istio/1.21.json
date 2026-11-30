@@ -4,14 +4,10 @@
     "severity": "MEDIUM",
     "title": "Overlapping wildcard hosts across VirtualServices now resolve to the most specific match, not the oldest VirtualService",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "whether two VirtualServices' hosts overlap is a cross-object comparison the evaluator does not make; the projection carries each VirtualService's hosts"
-    },
-    "scope": {
-      "kind": "SPEC_PATH_MATCHES",
+      "kind": "CODED_CHECK",
       "objectKind": "VirtualService",
-      "target": "hosts[]",
-      "value": "^\\*"
+      "target": "istio-vs-older-wildcard-overlaps-specific-host",
+      "reason": "names a VirtualService with a wildcard host that is older (creation time) than a VirtualService on a shared gateway (or both on the mesh) whose more specific host the wildcard covers"
     },
     "quote": "Previously, the oldest VirtualService would take precedence regardless of whether or not it was the most specific host match. Now, the most specific host match will take precedence.",
     "remediation": "Where two VirtualServices claim overlapping wildcard hosts (`*.example.com` and `api.example.com`), traffic that used to follow the older VirtualService now follows the more specific host. Check the listed wildcard-host VirtualServices for overlaps; to keep the old order set `PERSIST_OLDEST_FIRST_HEURISTIC_FOR_VIRTUAL_SERVICE_HOST_MATCHING=true` on istiod (removed again in 1.24).",

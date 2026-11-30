@@ -229,6 +229,8 @@ type CustomResource struct {
 	APIVersion string
 	WrittenAt  []string
 	Managers   []string // distinct managedFields managers, so evidence can say who wrote it
+	// CreatedAt is metadata.creationTimestamp, RFC 3339 UTC; empty when unset. Istio's "oldest wins" rules read it.
+	CreatedAt string
 	// Status is kept for the kinds whose rules read it. Projected the same way as Spec.
 	Status map[string]any
 }

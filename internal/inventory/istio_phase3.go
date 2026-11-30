@@ -130,6 +130,69 @@ func projectVirtualService(obj map[string]any, base map[string]any) map[string]a
 		}
 	}
 	out["emptyPrefixMatchCount"] = n
+	// Istio rules phase 4a (the agent's hosts / gateways / http[] since projection 1): host and gateway names, and per
+	// http route only whether it sets retries — capped at the agent's 50 entries.
+	out["hosts"] = stringList(spec["hosts"])
+	if gws := stringList(spec["gateways"]); len(gws) > 0 {
+		out["gateways"] = gws
+	}
+	http := []any{}
+	for _, e := range listAt(spec, "http") {
+		if len(http) >= 50 {
+			break
+		}
+		em, _ := e.(map[string]any)
+		entry := map[string]any{}
+		if _, ok := em["retries"].(map[string]any); ok {
+			entry["retries"] = map[string]any{} // set; its values never leave
+		}
+		http = append(http, entry)
+	}
+	out["http"] = http
+	return out
+}
+
+// stringList keeps the string entries of a list.
+func stringList(v any) []any {
+	out := []any{}
+	l, _ := v.([]any)
+	for _, e := range l {
+		if s, ok := e.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// projectPeerAuthentication is the agent's PeerAuthentication projection: selector labels, mtls.mode and the per-port
+// modes. Istio rules phase 4a reads them for the ambient port-level STRICT fix.
+func projectPeerAuthentication(obj map[string]any, base map[string]any) map[string]any {
+	spec, _ := obj["spec"].(map[string]any)
+	out := copyMap(base)
+	sel := map[string]any{}
+	if s, ok := spec["selector"].(map[string]any); ok {
+		if ml, ok := s["matchLabels"].(map[string]any); ok {
+			for k, v := range ml {
+				if vs, ok := v.(string); ok {
+					sel[k] = vs
+				}
+			}
+		}
+	}
+	out["selector"] = sel
+	if m, ok := mapAt(spec, "mtls")["mode"].(string); ok {
+		out["mtls"] = map[string]any{"mode": m}
+	}
+	if plm, ok := spec["portLevelMtls"].(map[string]any); ok {
+		ports := map[string]any{}
+		for port, v := range plm {
+			pm, _ := v.(map[string]any)
+			if m, ok := pm["mode"].(string); ok {
+				ports[port] = map[string]any{"mode": m}
+			}
+		}
+		out["portLevelMtls"] = ports
+	}
 	return out
 }
 

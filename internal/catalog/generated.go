@@ -145,6 +145,19 @@ var CodedCheckIDs = map[string]bool{
 	"istio-se-none-targetport":                true,
 	"istio-envoyfilter-listener-filter-merge": true,
 	"istio-inferencepool-endpointpicker-port": true,
+	// Istio rules phase 4a: object and cross-object checks (eval/generated/istio_join.go).
+	"istio-tlsroute-hostname-narrower-listener":              true,
+	"istio-httproute-cors-filter":                            true,
+	"istio-tlsroute-tls-listener":                            true,
+	"istio-workloadentry-autoregistered-no-tunnel-label":     true,
+	"istio-cni-excluded-ambient-namespace":                   true,
+	"istio-waypoint-service-default-retries":                 true,
+	"istio-waypoint-service-several-virtualservices":         true,
+	"istio-serviceentry-redeclares-service-host":             true,
+	"istio-host-defined-in-several-namespaces":               true,
+	"istio-duplicate-host-with-sidecar":                      true,
+	"istio-vs-older-wildcard-overlaps-specific-host":         true,
+	"istio-peerauthentication-port-strict-under-mesh-strict": true,
 }
 
 // KnownDetectionKinds is every kind the pipeline can emit. A rule naming anything else is a
