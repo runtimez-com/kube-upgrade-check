@@ -47,6 +47,15 @@ func TestIstioWaypointAttachment(t *testing.T) {
 	judged(t, "cross-namespace pod on a workload waypoint", istioWaypointWithoutUseWaypointLabel(shared, j), false)
 	judged(t, "pod label on a service waypoint", istioWaypointWithoutUseWaypointLabel(podOnly, j), true)
 	judged(t, "service label on a workload waypoint", istioWaypointWithoutUseWaypointLabel(workloadSvc, j), true)
+	typo := gwRow("infra", "typo", meshController, "istio-waypoint", nil, hbone)
+	typo.labels = map[string]string{"istio.io/waypoint-for": "Workload"}
+	judged(t, "unrecognised waypoint-for", istioWaypointWithoutUseWaypointLabel(typo, j), true)
+	off := gwRow("infra", "off", meshController, "istio-waypoint", nil, hbone)
+	off.labels = map[string]string{"istio.io/waypoint-for": "none"}
+	judged(t, "waypoint-for none", istioWaypointWithoutUseWaypointLabel(off, j), false)
+	seOnly := joinOf(map[string][]row{"Namespace": {}, "Service": {}, "WorkloadEntry": {}, "Pod": {},
+		"ServiceEntry": {obj("infra", "ext", map[string]string{"istio.io/use-waypoint": "workload-svc"}, nil)}})
+	judged(t, "ServiceEntry label on a workload waypoint", istioWaypointWithoutUseWaypointLabel(workloadSvc, seOnly), true)
 	judged(t, "same name, other namespace", istioWaypointWithoutUseWaypointLabel(other, j), true)
 	judged(t, "not a waypoint", istioWaypointWithoutUseWaypointLabel(ingress, j), false)
 	got := istioWaypointWithoutUseWaypointLabel(legacy, j)

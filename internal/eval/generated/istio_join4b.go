@@ -104,16 +104,19 @@ func istioWaypointWithoutUseWaypointLabel(self row, joined joinedRows) []string 
 	}
 	name, ns := self.name, self.namespace
 	// fetchWaypointForService / fetchWaypointForWorkload @1.22.0: istio.io/waypoint-for (unset = service) decides which
-	// labels attach — a Service's for service / all, a Pod's or WorkloadEntry's for workload / all; ServiceEntry and
-	// Namespace labels attach either
+	// labels attach — a Service's or ServiceEntry's for service / all, a Pod's or WorkloadEntry's for workload / all;
+	// a Namespace label attaches either
 	traffic := self.labels["istio.io/waypoint-for"]
 	if traffic == "" {
 		traffic = "service"
 	}
 	forServices := traffic == "service" || traffic == "all"
 	forWorkloads := traffic == "workload" || traffic == "all"
-	if !forServices && !forWorkloads {
+	if traffic == "none" {
 		return []string{}
+	}
+	if !forServices && !forWorkloads {
+		return []string{"istio.io/waypoint-for=" + traffic + " is not service, workload, all or none: from 1.22 nothing attaches to this waypoint"}
 	}
 	nss, services, entries, wes := joined(namespaceJoin), joined(serviceJoin), joined(seJoin), joined(weJoin)
 	if nss == nil || services == nil || entries == nil || wes == nil {
@@ -132,7 +135,7 @@ func istioWaypointWithoutUseWaypointLabel(self row, joined joinedRows) []string 
 		}
 		return false
 	}
-	if attached(entries) || forServices && attached(services) {
+	if forServices && (attached(services) || attached(entries)) {
 		return []string{}
 	}
 	if forWorkloads {
@@ -151,7 +154,7 @@ func istioWaypointWithoutUseWaypointLabel(self row, joined joinedRows) []string 
 	if !forWorkloads {
 		which = "Namespace, Service or ServiceEntry (it takes " + traffic + " traffic, so Pod labels do not attach)"
 	} else if !forServices {
-		which = "Namespace, ServiceEntry, Pod or WorkloadEntry (it takes workload traffic, so Service labels do not attach)"
+		which = "Namespace, Pod or WorkloadEntry (it takes workload traffic, so Service and ServiceEntry labels do not attach)"
 	}
 	note := ""
 	if sa := js(spec["forServiceAccountAnnotation"]); sa != "" {
