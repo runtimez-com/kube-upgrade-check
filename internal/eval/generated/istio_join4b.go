@@ -506,7 +506,7 @@ func sameMergeBucket(a, b mergeRule, ns string) bool {
 		return len(d.exportTo) == 0 || d.exportTo["*"] || d.exportTo["."] || d.exportTo[ns]
 	}
 	exported := func(d mergeRule) bool {
-		return !(len(d.exportTo) == 1 && (d.exportTo["."] || d.exportTo[ns]))
+		return len(d.exportTo) != 1 || !d.exportTo["."] && !d.exportTo[ns]
 	}
 	return local(a) && local(b) || exported(a) && exported(b)
 }
