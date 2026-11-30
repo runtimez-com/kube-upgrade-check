@@ -20,6 +20,7 @@ var (
 	drJoin           = joinRef{kind: "DestinationRule"}
 	meshController   = "istio.io/mesh-controller"
 	istioGatewayCtrl = "istio.io/gateway-controller"
+	agentGatewayCtrl = "istio.io/agentgateway-controller"
 )
 
 func init() {
@@ -102,6 +103,18 @@ func istioWaypointWithoutUseWaypointLabel(self row, joined joinedRows) []string 
 		return []string{}
 	}
 	name, ns := self.name, self.namespace
+	// fetchWaypointForService / fetchWaypointForWorkload @1.22.0: istio.io/waypoint-for (unset = service) decides which
+	// labels attach — a Service's for service / all, a Pod's or WorkloadEntry's for workload / all; ServiceEntry and
+	// Namespace labels attach either
+	traffic := self.labels["istio.io/waypoint-for"]
+	if traffic == "" {
+		traffic = "service"
+	}
+	forServices := traffic == "service" || traffic == "all"
+	forWorkloads := traffic == "workload" || traffic == "all"
+	if !forServices && !forWorkloads {
+		return []string{}
+	}
 	nss, services, entries, wes := joined(namespaceJoin), joined(serviceJoin), joined(seJoin), joined(weJoin)
 	if nss == nil || services == nil || entries == nil || wes == nil {
 		return nil
@@ -111,27 +124,40 @@ func istioWaypointWithoutUseWaypointLabel(self row, joined joinedRows) []string 
 			return []string{}
 		}
 	}
-	for _, kind := range [][]row{services, entries, wes} {
-		for _, o := range kind {
+	attached := func(rows []row) bool {
+		for _, o := range rows {
 			if usesWaypoint(o.labels, o.namespace, name, ns) {
-				return []string{}
+				return true
 			}
 		}
+		return false
 	}
-	pods := joined(podJoin)
-	if pods == nil {
-		return nil
+	if attached(entries) || forServices && attached(services) {
+		return []string{}
 	}
-	for _, p := range pods {
-		if usesWaypoint(p.labels, p.namespace, name, ns) {
+	if forWorkloads {
+		if attached(wes) {
 			return []string{}
 		}
+		pods := joined(podJoin)
+		if pods == nil {
+			return nil
+		}
+		if attached(pods) {
+			return []string{}
+		}
+	}
+	which := "Namespace, Service, ServiceEntry, Pod or WorkloadEntry"
+	if !forWorkloads {
+		which = "Namespace, Service or ServiceEntry (it takes " + traffic + " traffic, so Pod labels do not attach)"
+	} else if !forServices {
+		which = "Namespace, ServiceEntry, Pod or WorkloadEntry (it takes workload traffic, so Service labels do not attach)"
 	}
 	note := ""
 	if sa := js(spec["forServiceAccountAnnotation"]); sa != "" {
 		note = " (it carries istio.io/for-service-account=" + sa + ", which 1.22 ignores)"
 	}
-	return []string{"no Namespace, Service, ServiceEntry, Pod or WorkloadEntry is labelled istio.io/use-waypoint=" + name +
+	return []string{"no " + which + " is labelled istio.io/use-waypoint=" + name +
 		note + ": from 1.22 traffic bypasses this waypoint"}
 }
 
@@ -148,7 +174,8 @@ func istioGatewayPodsUnexpectedSA(self row, joined joinedRows) []string {
 	if js(spec["controllerName"]) != istioGatewayCtrl {
 		return []string{}
 	}
-	if types := jl(spec["addressTypes"]); len(types) == 1 && js(types[0]) == "Hostname" {
+	// IsManaged (conversion.go @1.28.0): no address, or exactly one IPAddress; anything else is a manual gateway
+	if types := jl(spec["addressTypes"]); jtrue(spec["addressesTruncated"]) || len(types) > 1 || len(types) == 1 && js(types[0]) != "IPAddress" {
 		return []string{}
 	}
 	withCerts := 0
@@ -316,12 +343,17 @@ func istioListenerSetConflict(self row, joined joinedRows) []string {
 		}
 	}
 	if parent == nil {
+		for _, g := range gateways {
+			if g.spec != nil && jtrue(g.spec["namespaceListTruncated"]) {
+				return nil
+			}
+		}
 		return []string{}
 	}
 	if parent.spec == nil {
 		return nil
 	}
-	if js(parent.spec["controllerName"]) != istioGatewayCtrl {
+	if c := js(parent.spec["controllerName"]); c != istioGatewayCtrl && c != agentGatewayCtrl {
 		return []string{}
 	}
 	mine, known := allowsListenerSetFrom(parent.spec, parentNs, self.namespace)

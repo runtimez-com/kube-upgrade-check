@@ -28,18 +28,25 @@ func TestIstioWaypointAttachment(t *testing.T) {
 	hbone := map[string]any{"name": "mesh", "port": int64(15008), "protocol": "HBONE"}
 	amb := gwRow("amb", "waypoint", meshController, "istio-waypoint", nil, hbone)
 	shared := gwRow("infra", "shared", meshController, "istio-waypoint", nil, hbone)
+	shared.labels = map[string]string{"istio.io/waypoint-for": "workload"}
+	podOnly := gwRow("infra", "pod-only", meshController, "istio-waypoint", nil, hbone)
+	workloadSvc := gwRow("infra", "workload-svc", meshController, "istio-waypoint", nil, hbone)
+	workloadSvc.labels = map[string]string{"istio.io/waypoint-for": "workload"}
 	legacy := gwRow("legacy", "legacy-wp", meshController, "istio-waypoint", map[string]any{"forServiceAccountAnnotation": "reviews"}, hbone)
 	other := gwRow("other", "waypoint", meshController, "istio-waypoint", nil, hbone)
 	ingress := gwRow("infra", "ingress", istioGatewayCtrl, "istio", nil)
 	j := joinOf(map[string][]row{
 		"Namespace":     {obj("", "amb", map[string]string{"istio.io/use-waypoint": "waypoint"}, nil)},
-		"Service":       {},
+		"Service":       {obj("infra", "api", map[string]string{"istio.io/use-waypoint": "workload-svc"}, nil)},
 		"ServiceEntry":  {},
 		"WorkloadEntry": {},
-		"Pod":           {obj("app", "web-0", map[string]string{"istio.io/use-waypoint": "shared", "istio.io/use-waypoint-namespace": "infra"}, nil)},
+		"Pod": {obj("app", "web-0", map[string]string{"istio.io/use-waypoint": "shared", "istio.io/use-waypoint-namespace": "infra"}, nil),
+			obj("infra", "web-1", map[string]string{"istio.io/use-waypoint": "pod-only"}, nil)},
 	})
 	judged(t, "namespace label", istioWaypointWithoutUseWaypointLabel(amb, j), false)
-	judged(t, "cross-namespace pod", istioWaypointWithoutUseWaypointLabel(shared, j), false)
+	judged(t, "cross-namespace pod on a workload waypoint", istioWaypointWithoutUseWaypointLabel(shared, j), false)
+	judged(t, "pod label on a service waypoint", istioWaypointWithoutUseWaypointLabel(podOnly, j), true)
+	judged(t, "service label on a workload waypoint", istioWaypointWithoutUseWaypointLabel(workloadSvc, j), true)
 	judged(t, "same name, other namespace", istioWaypointWithoutUseWaypointLabel(other, j), true)
 	judged(t, "not a waypoint", istioWaypointWithoutUseWaypointLabel(ingress, j), false)
 	got := istioWaypointWithoutUseWaypointLabel(legacy, j)
@@ -49,8 +56,8 @@ func TestIstioWaypointAttachment(t *testing.T) {
 	if got := istioWaypointWithoutUseWaypointLabel(obj("legacy", "x", nil, map[string]any{}), j); got != nil {
 		t.Errorf("an older agent's row must decline: %#v", got)
 	}
-	if got := istioWaypointWithoutUseWaypointLabel(other, joinOf(map[string][]row{"Namespace": {}, "Service": {}, "ServiceEntry": {}, "WorkloadEntry": {}})); got != nil {
-		t.Errorf("Pods unread must decline: %#v", got)
+	if got := istioWaypointWithoutUseWaypointLabel(workloadSvc, joinOf(map[string][]row{"Namespace": {}, "Service": {}, "ServiceEntry": {}, "WorkloadEntry": {}})); got != nil {
+		t.Errorf("Pods unread must decline for a workload waypoint: %#v", got)
 	}
 }
 
@@ -72,6 +79,10 @@ func TestIstioGatewayPodsServiceAccount(t *testing.T) {
 	judged(t, "manual hostname gateway", istioGatewayPodsUnexpectedSA(gwRow("infra", "manual", istioGatewayCtrl, "istio",
 		map[string]any{"addressTypes": []any{"Hostname"}}, certs), j), false)
 	judged(t, "no certificates", istioGatewayPodsUnexpectedSA(gwRow("infra", "nocert", istioGatewayCtrl, "istio", nil, plain), j), false)
+	judged(t, "two addresses is manual", istioGatewayPodsUnexpectedSA(gwRow("infra", "public", istioGatewayCtrl, "istio",
+		map[string]any{"addressTypes": []any{"IPAddress", "IPAddress"}}, certs), j), false)
+	judged(t, "one IPAddress is managed", istioGatewayPodsUnexpectedSA(gwRow("infra", "public", istioGatewayCtrl, "istio",
+		map[string]any{"addressTypes": []any{"IPAddress"}}, certs), j), true)
 	if got := istioGatewayPodsUnexpectedSA(gwRow("infra", "scaled", istioGatewayCtrl, "istio", nil, certs), j); got != nil {
 		t.Errorf("no running pod must decline: %#v", got)
 	}
