@@ -208,7 +208,7 @@
     "title": "A canary waypoint in another namespace is now refused for a NAMESPACE-visibility ServiceEntry, like the primary waypoint",
     "detection": {
       "kind": "NOT_DETECTABLE",
-      "reason": "serviceEntryVisibility and the waypoint's namespace are not read; Namespaces and ServiceEntries carrying the canary label (a ServiceEntry inherits its namespace's) are the population"
+      "reason": "stays a hint: the refusal closes a bypass of meshConfig serviceEntryVisibility, a setting new in 1.31.0 and fixed in 1.31.1, so only a mesh already on 1.31.0 can rely on it — and serviceEntryVisibility is not projected. Namespaces and ServiceEntries carrying the canary label (a ServiceEntry inherits its namespace's) are the population"
     },
     "scope": {
       "kind": "LABEL_KEY_PRESENT",

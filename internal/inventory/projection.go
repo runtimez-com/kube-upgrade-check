@@ -66,7 +66,11 @@ var projectors = map[string]projector{
 	"EC2NodeClass": projectEC2NodeClass,
 
 	"DestinationRule": projectDestinationRule,
-	"EnvoyFilter":     projectEnvoyFilter,
+
+	// Istio rules phase 4b, the agent's 0.4.181 kinds: Gateway API Gateways (recorded as GatewayAPIGateway) and ListenerSets.
+	GatewayAPIGatewayKind: projectGatewayAPIGateway,
+	"ListenerSet":         projectListenerSet,
+	"EnvoyFilter":         projectEnvoyFilter,
 
 	// Istio rules phase 3, the agent's 0.4.180 additions: counts, tokens and key names only.
 	"VirtualService":     projectVirtualService,
@@ -170,6 +174,10 @@ func projectWorkload(obj map[string]any, base map[string]any) map[string]any {
 	}
 	if pod == nil {
 		return out
+	}
+	// Phase 4b: the pod's ServiceAccount (the 1.28 gateway-secret check), presence-gated like the agent's.
+	if sa, ok := pod["serviceAccountName"].(string); ok && sa != "" {
+		out["serviceAccountName"] = sa
 	}
 	out["containers"] = projectContainers(listAt(pod, "containers"), false)
 	out["initContainers"] = projectContainers(listAt(pod, "initContainers"), true)
@@ -408,6 +416,8 @@ func projectDestinationRule(obj map[string]any, base map[string]any) map[string]
 	// Phase 3: subset names (the duplicate-subsets check) and the retryBudget blocks with no percent.
 	out["subsets"] = subsetNames(spec)
 	out["retryBudgetDefaultPercentCount"] = retryBudgetsWithoutPercent(spec)
+	// Phase 4b (agent 0.4.181): exportTo and the selector's matchLabels (istiod 1.24's merge rule).
+	destinationRuleExportTo(spec, out)
 	return out
 }
 

@@ -168,6 +168,11 @@ var istioEnvShapes = map[string]*regexp.Regexp{
 	"PILOT_SEND_UNHEALTHY_ENDPOINTS":      goBool,
 	// pilot/pkg/features/pilot.go @1.24.0 (default true; gone by 1.32).
 	"EXCLUDE_UNSAFE_503_FROM_DEFAULT_RETRY": goBool,
+	// Phase 4b: the opt-outs / gate of four behaviour changes (pilot/pkg/features @1.30.0).
+	"PILOT_ENABLE_ALPHA_GATEWAY_API":            goBool,
+	"ENABLE_ENHANCED_DESTINATIONRULE_MERGE":     goBool,
+	"PILOT_UNIFIED_SIDECAR_SCOPE":               goBool,
+	"PILOT_SIDECAR_PICK_BEST_SERVICE_NAMESPACE": goBool,
 }
 
 // projectIstioEnv: every allow-listed name → its value when it has the name's shape, else "unset",

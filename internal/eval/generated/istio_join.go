@@ -298,7 +298,7 @@ func istioHTTPRouteCors(self row, _ joinedRows) []string {
 	return []string{}
 }
 
-func istioTLSRouteTLSListener(self row, _ joinedRows) []string {
+func istioTLSRouteTLSListener(self row, joined joinedRows) []string {
 	spec := self.spec
 	if spec == nil {
 		return nil
@@ -317,6 +317,10 @@ func istioTLSRouteTLSListener(self row, _ joinedRows) []string {
 		}
 	}
 	if len(hits) > 0 {
+		// a mesh that already set the alpha flag served these listeners before 1.30 (agent 0.4.181 reads it)
+		if everyIstiodSets(joined, "PILOT_ENABLE_ALPHA_GATEWAY_API", true) {
+			return []string{}
+		}
 		return hits
 	}
 	if unknown {
@@ -695,6 +699,9 @@ func istioHostInSeveralNamespaces(self row, joined joinedRows) []string {
 		}
 	}
 	if len(hits) > 0 {
+		if everyIstiodSets(joined, "PILOT_SIDECAR_PICK_BEST_SERVICE_NAMESPACE", false) {
+			return []string{}
+		}
 		return hits
 	}
 	if unknown {
@@ -731,6 +738,9 @@ func istioDuplicateHostAcrossNamespaces(self row, joined joinedRows) []string {
 			hits = append(hits, "host "+host+" is also defined by "+strings.Join(elsewhere, ", ")+
 				": from 1.24 proxies in "+self.namespace+" prefer this definition")
 		}
+	}
+	if len(hits) > 0 && everyIstiodSets(joined, "PILOT_UNIFIED_SIDECAR_SCOPE", false) {
+		return []string{}
 	}
 	return hits
 }

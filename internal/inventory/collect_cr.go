@@ -114,6 +114,10 @@ func collectByKind(ctx context.Context, c *cluster.Client, inv *Inventory, wante
 	)
 	for kind, projection := range wanted {
 		gvr, ok := resources[kind]
+		if _, aliased := aliasedKinds[kind]; aliased {
+			// recorded under another name than the API serves (GatewayAPIGateway): resolved by group, never by kind
+			gvr, ok = aliasGVR(c, kind)
+		}
 		if !ok {
 			// The kind is not served here, which usually means the add-on is not installed or
 			// the API has not reached this cluster's version. Not an error, and not a gap: there
@@ -152,6 +156,7 @@ func collectByKind(ctx context.Context, c *cluster.Client, inv *Inventory, wante
 		}(kind, gvr, projection)
 	}
 	wg.Wait()
+	fillGatewayControllers(ctx, c, inv)
 
 	sort.Strings(failures)
 	switch {

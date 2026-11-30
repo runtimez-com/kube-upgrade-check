@@ -35,7 +35,7 @@
       "kind": "CODED_CHECK",
       "objectKind": "ServiceEntry",
       "target": "istio-duplicate-host-across-namespaces",
-      "reason": "names a ServiceEntry whose host another namespace also defines (a Service or a ServiceEntry): proxies in its namespace now prefer it, where before a proxy without a Sidecar took the Kubernetes Service (and one with a Sidecar an arbitrary definition); a Service and a ServiceEntry in the same namespace resolve as before"
+      "reason": "names a ServiceEntry whose host another namespace also defines (a Service or a ServiceEntry): proxies in its namespace now prefer it, where before a proxy without a Sidecar took the Kubernetes Service (and one with a Sidecar an arbitrary definition); a Service and a ServiceEntry in the same namespace resolve as before; cleared when every istiod sets PILOT_UNIFIED_SIDECAR_SCOPE=false (agent 0.4.181 reads it; an older agent's istiod reads as not opted out) — assuming istiod keeps its env through the upgrade (an in-place upgrade; a new istiod revision is rendered fresh)"
     },
     "quote": "New behavior: prefer the Service in the same namespace as the proxy, then the Kubernetes Service (not ServiceEntry), else pick an arbitrary one.",
     "remediation": "Where a hostname is defined in more than one namespace (a Service and a ServiceEntry, or ServiceEntries in several namespaces), proxies in a namespace that defines it start preferring their own definition at 1.24 — before, a proxy without a `Sidecar` took the Kubernetes Service. Deduplicate the hostnames, or set `PILOT_UNIFIED_SIDECAR_SCOPE=false` on istiod to keep the old behaviour temporarily.",
@@ -253,11 +253,13 @@
     "severity": "MEDIUM",
     "title": "DestinationRules for the same host with different `exportTo` are no longer merged — a rule that relied on inheriting another's settings loses them",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "a DestinationRule's exportTo is not projected; the command groups rules by host and prints hosts whose rules declare different exportTo sets"
+      "kind": "CODED_CHECK",
+      "objectKind": "DestinationRule",
+      "target": "istio-destinationrule-exportto-no-merge",
+      "reason": "names a DestinationRule that shares its namespace and host with another (both without workload selectors, or with equal ones) whose exportTo istiod 1.24 no longer merges with it: the sets differ and the later rule's is not a superset of the earlier's non-empty one (destination_rule.go mergeDestinationRule @1.24.0; order: selector rules first, then creation time). Pairs are compared directly, where istiod compares each rule with the first of its merged group, so with three or more rules on a host a rule can be named that still merges through a third. Cleared when every istiod sets ENABLE_ENHANCED_DESTINATIONRULE_MERGE=false — assuming istiod keeps its env through the upgrade (an in-place upgrade; a new istiod revision is rendered fresh). An unset exportTo counts as exported (the mesh's defaultDestinationRuleExportTo is not read); a Service host is assumed to end in cluster.local (agent 0.4.181 ships exportTo; an older agent leaves the rule not judged)"
     },
     "quote": "**Fixed** DestinationRules on same host but with different ExportTo can behave inconsistently, so stop merging the destinationRules when the exportTo attributes are totally different. If you want to toggle this behavior, you can set the `ENABLE_ENHANCED_DESTINATIONRULE_MERGE` environment variable to `false` in the pilot deployment.",
     "remediation": "Two DestinationRules on one host whose `exportTo` sets do not overlap are now independent: a private (`exportTo: [\".\"]`) rule no longer picks up the TLS mode, load balancer or subsets of the mesh-wide one. Put the settings each rule needs on that rule. `ENABLE_ENHANCED_DESTINATIONRULE_MERGE=false` on istiod restores the merge; the flag is registered at 1.24 and still present at 1.31, but is an escape hatch, not a setting to keep.",
-    "verifyCommand": "kubectl get destinationrules -A -o json | jq -r '[.items[] | {h: .spec.host, e: ((.spec.exportTo // [\"*\"]) | sort | join(\",\")), n: (.metadata.namespace + \"/\" + .metadata.name)}] | group_by(.h) | map(select((map(.e) | unique | length) != 1)) | .[] | .[0].h + \": \" + (map(.n) | join(\" \"))'  # each printed host has rules with different exportTo that stop merging at 1.24"
+    "verifyCommand": "kubectl get destinationrules -A -o json | jq -r '[.items[] | {k: (.metadata.namespace + \" \" + .spec.host), e: ((.spec.exportTo // []) | sort | join(\",\")), n: (.metadata.namespace + \"/\" + .metadata.name)}] | group_by(.k) | map(select((map(.e) | unique | length) != 1)) | .[] | .[0].k + \": \" + (map(.n + \" [\" + .e + \"]\") | join(\" \"))'  # each printed namespace and host has rules with different exportTo (an empty list is unset, not *); they stay merged only when the later rule's list contains the earlier one's non-empty list"
   }
 ]

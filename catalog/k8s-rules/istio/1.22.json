@@ -4,16 +4,13 @@
     "severity": "HIGH",
     "title": "Waypoints no longer attach by service account or namespace — they attach through the `istio.io/use-waypoint` label",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "Gateway API objects are not collected; ambient namespaces are the visible population"
-    },
-    "scope": {
-      "kind": "LABEL_KEY_PRESENT",
-      "objectKind": "Namespace",
-      "target": "istio.io/dataplane-mode"
+      "kind": "CODED_CHECK",
+      "objectKind": "GatewayAPIGateway",
+      "target": "istio-waypoint-without-use-waypoint-label",
+      "reason": "names a waypoint Gateway (class controller istio.io/mesh-controller) that nothing attaches to at 1.22 (waypoints.go fetchWaypointForService / fetchWaypointForWorkload @1.22.0): no Namespace labelled istio.io/use-waypoint=<name>, no Service or ServiceEntry when it takes service traffic (istio.io/waypoint-for unset = service, or all), no Pod or WorkloadEntry when it takes workload traffic (workload or all). A waypoint-for value other than service / workload / all / none attaches nothing (compared verbatim). 1.21 has no such label, so until consumers are labelled 1.22 sends traffic around it. Another namespace's waypoint is matched through istio.io/use-waypoint-namespace, which istiod reads from 1.23 (1.22.x resolves the label in the object's own namespace). Agent 0.4.181 ships Gateway API Gateways as GatewayAPIGateway; an older agent, or a Pod list at the read cap, leaves the rule not judged"
     },
     "quote": "Waypoints in Istio's ambient mode no longer use the original service account or namespace attachment semantics.",
-    "remediation": "For every waypoint Gateway: drop the `istio.io/for-service-account` annotation and label the namespace, Service or workload that should use it with `istio.io/use-waypoint: <name>` — service-addressed traffic follows the Service/namespace label, workload-addressed traffic follows the workload label. Until relabelled, traffic bypasses the waypoint.",
+    "remediation": "For every waypoint Gateway: drop the `istio.io/for-service-account` annotation and label what should use it with `istio.io/use-waypoint: <name>` — a namespace or Service for service-addressed traffic (the default `istio.io/waypoint-for: service`), a pod or WorkloadEntry for workload-addressed traffic (`istio.io/waypoint-for: workload` or `all` on the waypoint). A pod label on a service-only waypoint attaches nothing. Until relabelled, traffic bypasses the waypoint.",
     "verifyCommand": "kubectl get gateways.gateway.networking.k8s.io -A -o json | jq -r '.items[] | select(.spec.gatewayClassName == \"istio-waypoint\") | .metadata.namespace + \"/\" + .metadata.name + \" for-service-account=\" + (.metadata.annotations[\"istio.io/for-service-account\"] // \"-\")'  # each printed waypoint needs consumers labelled istio.io/use-waypoint; a for-service-account value is the old attachment and is ignored"
   },
   {

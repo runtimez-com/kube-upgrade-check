@@ -39,7 +39,7 @@
       "kind": "CODED_CHECK",
       "objectKind": "ServiceEntry",
       "target": "istio-host-defined-in-several-namespaces",
-      "reason": "names a ServiceEntry whose host is defined in more than one namespace (Services and ServiceEntries) when 1.30's pick — the Kubernetes Service's namespace, else the oldest ServiceEntry's — differs from the alphabetically first namespace picked before (sidecar.go pickBestVisibleNamespace); exportTo is not read, so every definition counts as visible"
+      "reason": "names a ServiceEntry whose host is defined in more than one namespace (Services and ServiceEntries) when 1.30's pick — the Kubernetes Service's namespace, else the oldest ServiceEntry's — differs from the alphabetically first namespace picked before (sidecar.go pickBestVisibleNamespace); exportTo is not read, so every definition counts as visible; cleared when every istiod sets PILOT_SIDECAR_PICK_BEST_SERVICE_NAMESPACE=false (agent 0.4.181 reads it; compatibilityVersion is not read) — assuming istiod keeps its env through the upgrade (an in-place upgrade; a new istiod revision is rendered fresh)"
     },
     "quote": "Istio now prefers Kubernetes services and falls back to the oldest non-Kubernetes service by creation time. Previously, the first visible namespace alphabetically was chosen.",
     "remediation": "Find hostnames that exist both as a ServiceEntry and as a Service (or as ServiceEntries in several namespaces): traffic may switch to a different definition at 1.30. Deduplicate them, or set `PILOT_SIDECAR_PICK_BEST_SERVICE_NAMESPACE=false` on istiod / `compatibilityVersion` 1.28 to keep the old choice.",
@@ -77,7 +77,7 @@
       "kind": "CODED_CHECK",
       "objectKind": "TLSRoute",
       "target": "istio-tlsroute-tls-listener",
-      "reason": "names a TLSRoute attached (sectionName / port, allowedRoutes namespaces and kinds) to a protocol TLS listener of an Istio-controlled Gateway: istiod serves it from 1.30 without PILOT_ENABLE_ALPHA_GATEWAY_API (a mesh that already set the flag sees no change; the flag is not read) (the Gateway API route rows every agent ships, parents resolved to their Gateway's controller and listeners); a Gateway parent the agent could not resolve, or a listener admitting routes by namespace selector, leaves the route not judged"
+      "reason": "names a TLSRoute attached (sectionName / port, allowedRoutes namespaces and kinds) to a protocol TLS listener of an Istio-controlled Gateway: istiod serves it from 1.30 without PILOT_ENABLE_ALPHA_GATEWAY_API (cleared when every istiod already sets PILOT_ENABLE_ALPHA_GATEWAY_API=true, read by agent 0.4.181; an older agent's istiod reads as unset) (the Gateway API route rows every agent ships, parents resolved to their Gateway's controller and listeners); a Gateway parent the agent could not resolve, or a listener admitting routes by namespace selector, leaves the route not judged"
     },
     "quote": "Gateway listeners with `protocol: TLS` (used for TLS passthrough via `TLSRoute`) are now accepted without requiring `PILOT_ENABLE_ALPHA_GATEWAY_API=true`, since TLSRoute graduated to GA in Gateway API v1.5.0.",
     "remediation": "A Gateway that already declared a `protocol: TLS` listener while the alpha flag was off starts serving it (and any attached TLSRoute) at 1.30. Confirm those listeners are meant to be live; remove them if not.",
@@ -104,19 +104,14 @@
     "severity": "LOW",
     "title": "Conflicting ListenerSet listeners are now rejected",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "ListenerSet objects are not collected; the ListenerSet CRD istiod reads from 1.30 (listenersets.gateway.networking.k8s.io, v1) is the subject"
-    },
-    "scope": {
-      "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "CustomResourceDefinition",
-      "target": "group",
-      "value": "^gateway\\.networking\\.k8s\\.io$",
-      "objectName": "^listenersets\\.gateway\\.networking\\.k8s\\.io$"
+      "kind": "CODED_CHECK",
+      "objectKind": "ListenerSet",
+      "target": "istio-listenerset-listener-conflict",
+      "reason": "names a ListenerSet attached to an Istio gateway-controller (or agentgateway-controller) Gateway (allowedListeners All / Same; Selector is not judged) with a listener that is not distinct from an earlier accepted one — the Gateway's own listeners first, then attached ListenerSets oldest first: same port with HTTP / HTTPS / TLS on the same hostname (unset = *), or TCP / UDP against anything on that port (gatewaycommon/listener_conflict.go @1.30.4, a2f477d0c6) (agent 0.4.181 ships ListenerSet and the parent as GatewayAPIGateway; an older agent leaves the rule not judged)"
     },
     "quote": "Conflicting listeners are now correctly rejected and ListenerSet status conditions report in compliance with Gateway API 1.5.",
-    "remediation": "A ListenerSet listener that conflicts on hostname or protocol with another listener on the same port stops being programmed after the upgrade. Check each ListenerSet's status conditions and give conflicting listeners distinct hostnames or ports first.",
-    "verifyCommand": "kubectl get listenersets.gateway.networking.k8s.io -A -o json | jq -r '.items[] | .metadata.namespace + \"/\" + .metadata.name + \" \" + ([.status.listeners[]? | .name + \":\" + ([.conditions[]? | select(.type==\"Conflicted\" and .status==\"True\") | \"CONFLICTED\"] | join(\",\"))] | join(\" \"))'",
+    "remediation": "A ListenerSet listener that is not distinct from an earlier one on the same parent — the Gateway's own listeners first, then older ListenerSets — stops being programmed after the upgrade: the same port with the same hostname (HTTP / HTTPS / TLS), or TCP / UDP on a port already in use. An istiod before 1.30.4 does not report these as Conflicted, so compare the listeners' specs (the verify command prints them) and give conflicting listeners distinct hostnames or ports first.",
+    "verifyCommand": "kubectl get listenersets.gateway.networking.k8s.io -A -o json | jq -r '.items[] | .metadata.namespace + \"/\" + .metadata.name + \" parent=\" + (.spec.parentRef.namespace // .metadata.namespace) + \"/\" + .spec.parentRef.name + \" \" + ([.spec.listeners[]? | .name + \":\" + .protocol + \":\" + ((.port // (if .protocol == \"HTTP\" then 80 elif .protocol == \"HTTPS\" then 443 else 0 end)) | tostring) + \":\" + (.hostname // \"*\")] | join(\" \"))'  # compare each listener with its parent Gateway's listeners and older ListenerSets on the same parent: the same port with the same hostname (HTTP / HTTPS / TLS), or TCP / UDP on a used port, is rejected from 1.30.4",
     "introducedIn": [
       "1.30.4"
     ]
