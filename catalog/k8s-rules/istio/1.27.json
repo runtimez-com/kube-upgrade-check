@@ -74,14 +74,11 @@
     "severity": "LOW",
     "title": "Three unused multicluster Helm values are dropped from the istiod chart: `global.multiCluster.enabled`, `globalDomainSuffix`, `includeEnvoyFilter`",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "values are install-time input; only an IstioOperator resource keeps them on the cluster"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "CustomResourceDefinition",
-      "target": "group",
-      "value": "^install\\.istio\\.io$"
+      "objectKind": "IstioOperator",
+      "target": "valueKeysSet[]",
+      "value": "^values\\.global\\.multiCluster\\.(enabled|globalDomainSuffix|includeEnvoyFilter)$",
+      "reason": "the agent (0.4.180) lists which of the three value keys an IstioOperator sets — never a value; a Helm install keeps its values in the release, which is not collected, so with no IstioOperator the rule is not judged"
     },
     "quote": "**Removed** unsed multicluster-related Helm values.",
     "remediation": "No-op: `global.multiCluster.enabled`, `global.multiCluster.globalDomainSuffix` and `global.multiCluster.includeEnvoyFilter` are ignored by the 1.27 chart (istioctl still accepts them). `global.multiCluster.clusterName` and `global.meshID` are unchanged and still required for multicluster.",

@@ -126,6 +126,17 @@ func collectByKind(ctx context.Context, c *cluster.Client, inv *Inventory, wante
 			limiter <- struct{}{}
 			defer func() { <-limiter }()
 			rows, err := listCustomResources(ctx, c, kind, gvr, projection)
+			// A kind served in more than one group (InferencePool: the alpha group Istio 1.27 reads and the GA group
+			// 1.28 reads) is listed in every group that serves it: discovery keeps one GVR per kind, and a rule about
+			// the move between them must see both.
+			for _, alt := range alternateGroups(c, kind, gvr) {
+				if err != nil {
+					break
+				}
+				var more []CustomResource
+				more, err = listCustomResources(ctx, c, kind, alt, projection)
+				rows = append(rows, more...)
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -157,6 +168,35 @@ func collectByKind(ctx context.Context, c *cluster.Client, inv *Inventory, wante
 			Reason:  "some " + what + " could not be read: " + strings.Join(failures, ", "),
 		}
 	}
+}
+
+// multiGroupKinds are the kinds whose objects a rule reads in more than one API group.
+var multiGroupKinds = map[string][]schema.GroupVersionResource{
+	"InferencePool": {
+		{Group: "inference.networking.k8s.io", Version: "v1", Resource: "inferencepools"},
+		{Group: "inference.networking.x-k8s.io", Version: "v1alpha2", Resource: "inferencepools"},
+	},
+}
+
+// alternateGroups is every other group-version in multiGroupKinds[kind] the API server serves.
+func alternateGroups(c *cluster.Client, kind string, primary schema.GroupVersionResource) []schema.GroupVersionResource {
+	var out []schema.GroupVersionResource
+	for _, gvr := range multiGroupKinds[kind] {
+		if gvr.Group == primary.Group || c.Discovery == nil {
+			continue
+		}
+		list, err := c.Discovery.ServerResourcesForGroupVersion(gvr.GroupVersion().String())
+		if err != nil || list == nil {
+			continue
+		}
+		for _, r := range list.APIResources {
+			if r.Name == gvr.Resource {
+				out = append(out, gvr)
+				break
+			}
+		}
+	}
+	return out
 }
 
 func listCustomResources(ctx context.Context, c *cluster.Client, kind string, gvr schema.GroupVersionResource, projection *Projection) ([]CustomResource, error) {

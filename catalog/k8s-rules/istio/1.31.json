@@ -159,13 +159,13 @@
     "title": "Wasm OCI images are no longer re-fetched over plain HTTP unless the registry is listed in WASM_INSECURE_REGISTRIES",
     "detection": {
       "kind": "NOT_DETECTABLE",
-      "reason": "WasmPlugin objects and the proxies' WASM_INSECURE_REGISTRIES value are not collected; istiod is the subject"
+      "reason": "whether a registry serves plain HTTP is outside the cluster, and the proxies' WASM_INSECURE_REGISTRIES is not read; the hint names the WasmPlugins that pull over OCI (an oci:// or scheme-less url, agent 0.4.180)"
     },
     "scope": {
       "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "Deployment",
-      "target": "containers[].image",
-      "value": "(^|/)(istio|istio-release|registry\\.istio\\.io/release)/pilot([:@]|$)"
+      "objectKind": "WasmPlugin",
+      "target": "urlScheme",
+      "value": "^(oci|none)$"
     },
     "quote": "The plaintext retry is now only attempted for registries the operator has explicitly allowlisted via `WASM_INSECURE_REGISTRIES`.",
     "remediation": "A WasmPlugin whose oci:// image lives on a registry that only speaks plain HTTP no longer loads after the upgrade; with failStrategy FAIL_CLOSE (the default) its proxies then deny the traffic the plugin applies to. Serve that registry over HTTPS, or add its host to WASM_INSECURE_REGISTRIES on the proxies (for example through proxyMetadata) before upgrading.",

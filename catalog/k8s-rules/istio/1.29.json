@@ -119,14 +119,11 @@
     "severity": "LOW",
     "title": "A DestinationRule retryBudget without `percent` allows 20% retries instead of 0.2% (1.28.6, 1.29.2), and from 1.29.2 a top-level budget reaches subsets",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the agent carries trafficPolicy key names, not retryBudget's fields or subsets' policies; DestinationRules with a top-level retryBudget are the population"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
       "objectKind": "DestinationRule",
-      "target": "trafficPolicy.keys[]",
-      "value": "^retryBudget$"
+      "target": "retryBudgetDefaultPercentCount",
+      "value": "^[1-9]",
+      "reason": "the agent (0.4.180) counts the retryBudget blocks, top level and every subset's, that leave percent unset: their budget moves from 0.2 % to 20 %"
     },
     "quote": "the default `percent` for `retryBudget` in `DestinationRule` was incorrectly set to 0.2% instead of the intended 20%.",
     "coversNotes": [
@@ -188,13 +185,13 @@
     "title": "Wasm OCI pulls refuse a bearer-token realm on localhost, a metadata host or a private, loopback or link-local IP",
     "detection": {
       "kind": "NOT_DETECTABLE",
-      "reason": "WasmPlugin objects and their registries' token realms are not collected; istiod is the subject"
+      "reason": "the registry's token realm is answered by the registry, outside the cluster; the hint names the WasmPlugins that pull over OCI (an oci:// or scheme-less url, agent 0.4.180)"
     },
     "scope": {
       "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "Deployment",
-      "target": "containers[].image",
-      "value": "(^|/)(istio|istio-release|registry\\.istio\\.io/release)/pilot([:@]|$)"
+      "objectKind": "WasmPlugin",
+      "target": "urlScheme",
+      "value": "^(oci|none)$"
     },
     "quote": "validating bearer token realm URLs.",
     "remediation": "A registry whose 401 challenge names a token realm on localhost, metadata.google.internal or a private/loopback/link-local IP literal (an in-cluster Harbor at https://10.x.x.x/service/token, for example) is refused, and the WasmPlugin stops loading; with failStrategy FAIL_CLOSE its traffic is denied. Serve the token endpoint under a DNS name before upgrading.",

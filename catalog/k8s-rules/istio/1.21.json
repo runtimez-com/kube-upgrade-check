@@ -103,14 +103,10 @@
     "severity": "LOW",
     "title": "`istioctl install` no longer writes the `installed-state` IstioOperator, nor installs its CRD",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "what a script reads after install is not on the cluster; the CRD's presence only says a previous install created it"
-    },
-    "scope": {
-      "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "CustomResourceDefinition",
-      "target": "group",
-      "value": "^install\\.istio\\.io$"
+      "kind": "KIND_PRESENT",
+      "objectKind": "IstioOperator",
+      "objectName": "^installed-state",
+      "reason": "the agent (0.4.180) collects IstioOperator objects when their CRD exists; an installed-state object is the snapshot istioctl stops maintaining"
     },
     "quote": "As there is no `IstioOperator` needed for these usages anymore, `istioctl install` and `helm install` no longer install the `IstioOperator` CRD. Note this only impacts `istioctl install`, not the in-cluster operator.",
     "remediation": "Tooling that reads the `installed-state` IstioOperator (or expects the `istiooperators.install.istio.io` CRD after a plain `istioctl install`) must instead read `istioctl manifest generate` output or the live objects. In-cluster operator installs are unaffected.",
@@ -153,14 +149,11 @@
     "severity": "MEDIUM",
     "title": "JWT authentication moves to Envoy's upstream filter — custom filters reading the `istio_authn` metadata key stop seeing claims",
     "detection": {
-      "kind": "NOT_DETECTABLE",
-      "reason": "the agent ships an EnvoyFilter's patch enums and filter NAMES, never the patch value where `istio_authn` would appear"
-    },
-    "scope": {
       "kind": "SPEC_PATH_MATCHES",
-      "objectKind": "EnvoyFilter",
-      "target": "configPatches[].applyTo",
-      "value": "^HTTP_FILTER$"
+      "objectKind": "EnvoyFilter|WasmPlugin",
+      "target": "istioAuthnRefCount",
+      "value": "^[1-9]",
+      "reason": "the agent (0.4.180) counts the map keys and strings naming istio_authn in EnvoyFilter patch values and WasmPlugin pluginConfig — never the config itself; a config too large to walk is not judged"
     },
     "quote": "Note that a custom Envoy or Wasm filter that used `istio_authn` dynamic metadata key needs to be updated to use `envoy.filters.http.jwt_authn` dynamic metadata key.",
     "remediation": "An EnvoyFilter (Lua, ext_authz, RBAC shadow rules) or WasmPlugin that reads JWT claims from dynamic metadata under `istio_authn` reads nothing once the proxy runs 1.21 — authorization decisions built on those claims fail closed or open depending on the filter. Change the metadata namespace to `envoy.filters.http.jwt_authn`. The switch is gated on proxy version, so a mixed fleet needs both keys until every sidecar is on 1.21.",
