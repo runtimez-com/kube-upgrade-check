@@ -2,6 +2,7 @@ package generated
 
 import (
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -10,10 +11,11 @@ import (
 )
 
 // Istio rules phase 4a: checks that read the whole object (annotation keys, creation time) or other kinds of the same
-// scan. Mirrors the backend's CodedChecks.ObjectCheck / IstioJoinChecks. Same contract as codedChecks: nil = not
-// judged, empty = clean, else one line per problem. A joined kind that could not be read is nil — never "absent".
+// scan. Mirrors the backend's CodedChecks.ObjectCheck / IstioJoinChecks, each predicate following the istiod code path
+// the vendor change touched. Same contract as codedChecks: nil = not judged, empty = clean, else one line per problem.
+// A joined kind that could not be read is nil — never "absent".
 
-type joinRef struct{ kind, nameRegex string }
+type joinRef struct{ kind, nameRegex, namespace string }
 
 // joinedRows returns a joined kind's rows: nil when the kind could not be read, empty when it holds none.
 type joinedRows func(j joinRef) []row
@@ -24,13 +26,14 @@ type objectCheck struct {
 }
 
 var (
-	cniConfigJoin  = joinRef{"ConfigMap", "^istio-cni-config$"}
-	meshConfigJoin = joinRef{"ConfigMap", "^istio$"}
+	cniConfigJoin  = joinRef{kind: "ConfigMap", nameRegex: "^istio-cni-config$"}
+	meshConfigJoin = joinRef{kind: "ConfigMap", nameRegex: "^istio(-[a-z0-9-]+)?$"}
 	namespaceJoin  = joinRef{kind: "Namespace"}
 	vsJoin         = joinRef{kind: "VirtualService"}
+	httpRouteJoin  = joinRef{kind: "HTTPRoute"}
 	seJoin         = joinRef{kind: "ServiceEntry"}
 	serviceJoin    = joinRef{kind: "Service"}
-	sidecarJoin    = joinRef{kind: "Sidecar"}
+	podJoin        = joinRef{kind: "Pod"}
 	paJoin         = joinRef{kind: "PeerAuthentication"}
 )
 
@@ -39,13 +42,13 @@ var objectChecks = map[string]objectCheck{
 	"istio-httproute-cors-filter":                            {nil, istioHTTPRouteCors},
 	"istio-tlsroute-tls-listener":                            {nil, istioTLSRouteTLSListener},
 	"istio-workloadentry-autoregistered-no-tunnel-label":     {nil, istioAutoRegisteredNoTunnel},
-	"istio-cni-excluded-ambient-namespace":                   {[]joinRef{cniConfigJoin}, istioCniExcludedAmbientNamespace},
-	"istio-waypoint-service-default-retries":                 {[]joinRef{namespaceJoin, vsJoin}, istioWaypointServiceDefaultRetries},
+	"istio-cni-excluded-ambient-namespace":                   {[]joinRef{cniConfigJoin, podJoin}, istioCniExcludedAmbientNamespace},
+	"istio-waypoint-service-default-retries":                 {[]joinRef{namespaceJoin, vsJoin, httpRouteJoin}, istioWaypointServiceDefaultRetries},
 	"istio-waypoint-service-several-virtualservices":         {[]joinRef{namespaceJoin, vsJoin}, istioWaypointServiceSeveralVS},
 	"istio-serviceentry-redeclares-service-host":             {[]joinRef{serviceJoin}, istioServiceEntryRedeclaresService},
 	"istio-host-defined-in-several-namespaces":               {[]joinRef{seJoin, serviceJoin}, istioHostInSeveralNamespaces},
-	"istio-duplicate-host-with-sidecar":                      {[]joinRef{seJoin, serviceJoin, sidecarJoin}, istioDuplicateHostWithSidecar},
-	"istio-vs-older-wildcard-overlaps-specific-host":         {[]joinRef{vsJoin}, istioOlderWildcardVirtualService},
+	"istio-duplicate-host-across-namespaces":                 {[]joinRef{seJoin, serviceJoin}, istioDuplicateHostAcrossNamespaces},
+	"istio-vs-older-wildcard-overlaps-specific-host":         {[]joinRef{vsJoin, serviceJoin, seJoin}, istioOlderWildcardVirtualService},
 	"istio-peerauthentication-port-strict-under-mesh-strict": {[]joinRef{paJoin, meshConfigJoin}, istioPortStrictUnderMeshStrict},
 }
 
@@ -71,13 +74,20 @@ func joinedFrom(inv *inventory.Inventory) joinedRows {
 		}
 		out := []row{}
 		for _, r := range got {
-			if re == nil || re.MatchString(r.name) {
+			if (re == nil || re.MatchString(r.name)) && (j.namespace == "" || r.namespace == j.namespace) {
 				out = append(out, r)
 			}
 		}
 		cache[j] = out
 		return out
 	}
+}
+
+func orNone(rows []row) []row {
+	if rows == nil {
+		return []row{}
+	}
+	return rows
 }
 
 // ── small helpers ──
@@ -122,7 +132,8 @@ func hasKey(keys []string, k string) bool {
 
 func istioController(v any) bool { return strings.HasPrefix(js(v), "istio.io/") }
 
-// istioRoute: whether an Istio controller serves the route; known is false when a parent could not be resolved.
+// istioRoute: whether an Istio controller serves the route; known is false for an unresolved Gateway parent or a
+// Service (GAMMA) parent with no status yet.
 func istioRoute(spec map[string]any) (istio, known bool) {
 	unknown := !jtrue(spec["parentsRead"]) || jtrue(spec["parentRefsTruncated"])
 	for _, p := range jmaps(spec["parents"]) {
@@ -133,18 +144,30 @@ func istioRoute(spec map[string]any) (istio, known bool) {
 			unknown = true
 		}
 	}
-	for _, sp := range jmaps(spec["statusParents"]) {
+	status := jmaps(spec["statusParents"])
+	for _, sp := range status {
 		if istioController(sp["controllerName"]) {
 			return true, true
+		}
+	}
+	for _, ref := range jmaps(spec["parentRefs"]) {
+		if ref["kind"] == "Service" && len(status) == 0 {
+			unknown = true
 		}
 	}
 	return false, !unknown
 }
 
-func istioListeners(spec map[string]any, protocol string) [][3]string {
-	var out [][3]string
+// istioListeners: the Istio-controlled listeners the route attaches to; unknown when a parent or listener cannot be judged.
+func istioListeners(self row, spec map[string]any, protocol, routeKind string) (out [][3]string, unknown bool) {
+	unknown = !jtrue(spec["parentsRead"]) || jtrue(spec["parentRefsTruncated"])
 	for _, p := range jmaps(spec["parents"]) {
-		if !istioController(p["controllerName"]) {
+		resolved, ok := p["resolved"].(bool)
+		if !ok {
+			unknown = true
+			continue
+		}
+		if !resolved || !istioController(p["controllerName"]) {
 			continue
 		}
 		gw := js(p["namespace"]) + "/" + js(p["name"])
@@ -160,10 +183,29 @@ func istioListeners(spec map[string]any, protocol string) [][3]string {
 			if protocol != "" && js(l["protocol"]) != protocol {
 				continue
 			}
+			if kinds := jl(l["kinds"]); len(kinds) > 0 {
+				admitted := false
+				for _, k := range kinds {
+					admitted = admitted || k == routeKind
+				}
+				if !admitted {
+					continue
+				}
+			}
+			switch from := js(l["allowedFrom"]); from {
+			case "", "Same":
+				if js(p["namespace"]) != self.namespace {
+					continue
+				}
+			case "All":
+			default:
+				unknown = true
+				continue
+			}
 			out = append(out, [3]string{gw, js(l["name"]), js(l["hostname"])})
 		}
 	}
-	return out
+	return out, unknown
 }
 
 func broaderThan(route, listener string) bool {
@@ -171,6 +213,9 @@ func broaderThan(route, listener string) bool {
 		return false
 	}
 	r, l := strings.ToLower(route), strings.ToLower(listener)
+	if r == "*" {
+		return l != "*"
+	}
 	if !strings.HasPrefix(r, "*.") || r == l {
 		return false
 	}
@@ -187,15 +232,20 @@ func istioTLSRouteNarrowerListener(self row, _ joinedRows) []string {
 	if spec == nil {
 		return nil
 	}
-	hosts, ok := spec["hostnames"].([]any)
+	written, ok := spec["hostnames"].([]any)
 	if !ok {
 		return nil
 	}
+	hostnames, note := written, ""
+	if len(written) == 0 {
+		hostnames, note = []any{"*"}, " (none set)"
+	}
+	listeners, unknown := istioListeners(self, spec, "TLS", "TLSRoute")
 	hits := []string{}
-	for _, l := range istioListeners(spec, "TLS") {
-		for _, h := range hosts {
+	for _, l := range listeners {
+		for _, h := range hostnames {
 			if broaderThan(js(h), l[2]) {
-				hits = append(hits, "hostname "+js(h)+" on listener "+l[1]+" ("+l[2]+") of Istio Gateway "+l[0]+
+				hits = append(hits, "hostname "+js(h)+note+" on listener "+l[1]+" ("+l[2]+") of Istio Gateway "+l[0]+
 					": from 1.29.2 only the intersection "+l[2]+" matches")
 			}
 		}
@@ -203,10 +253,7 @@ func istioTLSRouteNarrowerListener(self row, _ joinedRows) []string {
 	if len(hits) > 0 {
 		return hits
 	}
-	if jtrue(spec["hostnamesTruncated"]) {
-		return nil
-	}
-	if _, known := istioRoute(spec); !known {
+	if unknown || jtrue(spec["hostnamesTruncated"]) {
 		return nil
 	}
 	return []string{}
@@ -235,15 +282,18 @@ func istioHTTPRouteCors(self row, _ joinedRows) []string {
 			}
 		}
 	}
+	if cors == 0 {
+		if jtrue(spec["rulesTruncated"]) || jtrue(spec["filtersTruncated"]) || jtrue(spec["backendRefsTruncated"]) {
+			return nil
+		}
+		return []string{}
+	}
 	istio, known := istioRoute(spec)
-	if cors > 0 && istio {
+	if !known {
+		return nil
+	}
+	if istio {
 		return []string{strconv.Itoa(cors) + " CORS filter(s) on a route Istio serves: wildcard origins and unmatched preflights change"}
-	}
-	if cors > 0 && !known {
-		return nil
-	}
-	if cors == 0 && (jtrue(spec["rulesTruncated"]) || jtrue(spec["filtersTruncated"]) || jtrue(spec["backendRefsTruncated"])) {
-		return nil
 	}
 	return []string{}
 }
@@ -256,9 +306,10 @@ func istioTLSRouteTLSListener(self row, _ joinedRows) []string {
 	if _, ok := spec["parents"].([]any); !ok {
 		return nil
 	}
+	listeners, unknown := istioListeners(self, spec, "TLS", "TLSRoute")
 	hits := []string{}
 	seen := map[string]bool{}
-	for _, l := range istioListeners(spec, "TLS") {
+	for _, l := range listeners {
 		h := "attaches to TLS listener " + l[1] + " of Istio Gateway " + l[0] + ": served from 1.30 without PILOT_ENABLE_ALPHA_GATEWAY_API"
 		if !seen[h] {
 			seen[h] = true
@@ -268,7 +319,7 @@ func istioTLSRouteTLSListener(self row, _ joinedRows) []string {
 	if len(hits) > 0 {
 		return hits
 	}
-	if _, known := istioRoute(spec); !known {
+	if unknown {
 		return nil
 	}
 	return []string{}
@@ -287,14 +338,11 @@ func istioAutoRegisteredNoTunnel(self row, _ joinedRows) []string {
 }
 
 func istioCniExcludedAmbientNamespace(self row, joined joinedRows) []string {
-	if self.labels["istio.io/dataplane-mode"] != "ambient" {
-		return []string{}
-	}
 	configs := joined(cniConfigJoin)
 	if configs == nil {
 		return nil
 	}
-	unknown := false
+	excludedBy, unknown := "", false
 	for _, cm := range configs {
 		cni := jm(cm.spec["istioCni"])
 		excluded, ok := cni["excludeNamespaces"].([]any)
@@ -304,58 +352,105 @@ func istioCniExcludedAmbientNamespace(self row, joined joinedRows) []string {
 		}
 		for _, e := range excluded {
 			if e == self.name {
-				return []string{"labelled istio.io/dataplane-mode=ambient and listed in " + cm.ref +
-					" excludeNamespaces: its pods are un-enrolled from 1.30"}
+				excludedBy = cm.ref
 			}
+		}
+		if excludedBy != "" {
+			break
 		}
 		if jtrue(cni["excludeNamespacesTruncated"]) {
 			unknown = true
 		}
 	}
-	if unknown {
+	if excludedBy == "" {
+		if unknown {
+			return nil
+		}
+		return []string{}
+	}
+	if self.labels["istio.io/dataplane-mode"] == "ambient" {
+		return []string{"labelled istio.io/dataplane-mode=ambient and listed in " + excludedBy + " excludeNamespaces: its pods are un-enrolled from 1.30"}
+	}
+	pods := joined(joinRef{kind: "Pod", namespace: self.name})
+	if pods == nil {
 		return nil
 	}
-	return []string{}
+	n := 0
+	for _, p := range pods {
+		if p.labels["istio.io/dataplane-mode"] == "ambient" {
+			n++
+		}
+	}
+	if n == 0 {
+		return []string{}
+	}
+	return []string{strconv.Itoa(n) + " pod(s) labelled istio.io/dataplane-mode=ambient in a namespace " + excludedBy +
+		" excludes: no longer enrolled from 1.30"}
 }
 
-// ── waypoints ↔ VirtualServices ──
+// ── waypoints ↔ VirtualServices (listener_waypoint.go getVirtualServiceForWaypoint) ──
+
+const istioClusterDomain = "cluster.local"
+
+type waypoint struct{ name, namespace string }
 
 // waypointOf: the waypoint a Service uses (its label, else its Namespace's; "none" opts out); known false when the
 // Namespaces could not be read.
-func waypointOf(svc row, joined joinedRows) (waypoint string, known bool) {
-	if v, ok := svc.labels["istio.io/use-waypoint"]; ok {
-		if v == "none" {
-			return "", true
+func waypointOf(svc row, joined joinedRows) (wp waypoint, known bool) {
+	var source map[string]string
+	if _, ok := svc.labels["istio.io/use-waypoint"]; ok {
+		source = svc.labels
+	} else {
+		nss := joined(namespaceJoin)
+		if nss == nil {
+			return waypoint{}, false
 		}
-		return v, true
-	}
-	nss := joined(namespaceJoin)
-	if nss == nil {
-		return "", false
-	}
-	for _, ns := range nss {
-		if ns.name == svc.namespace {
-			if v := ns.labels["istio.io/use-waypoint"]; v != "none" {
-				return v, true
+		for _, ns := range nss {
+			if ns.name == svc.namespace {
+				source = ns.labels
+				break
 			}
-			return "", true
 		}
 	}
-	return "", true
+	name := source["istio.io/use-waypoint"]
+	if name == "" || name == "none" {
+		return waypoint{}, true
+	}
+	ns := source["istio.io/use-waypoint-namespace"]
+	if ns == "" {
+		ns = svc.namespace
+	}
+	return waypoint{name, ns}, true
 }
 
-func namesService(host, vsNs, name, ns string) bool {
-	if host == "" || strings.Contains(host, "*") {
+func serviceFqdn(svc row) string {
+	return strings.ToLower(svc.name + "." + svc.namespace + ".svc." + istioClusterDomain)
+}
+
+func resolveHost(host, ns string) string {
+	h := strings.ToLower(host)
+	if h == "" || strings.Contains(h, ".") || strings.Contains(h, "*") {
+		return h
+	}
+	return h + "." + ns + ".svc." + istioClusterDomain
+}
+
+func hostMatches(pattern, target string) bool {
+	if pattern == "" || target == "" {
 		return false
 	}
-	p := strings.Split(strings.ToLower(host), ".")
-	if len(p) == 1 {
-		return p[0] == name && ns == vsNs
+	if pattern == target {
+		return true
 	}
-	if len(p) == 2 || p[2] == "svc" {
-		return p[0] == name && p[1] == ns
+	if !strings.HasPrefix(pattern, "*") {
+		return false
 	}
-	return false
+	if pattern == "*" {
+		return true
+	}
+	suffix := pattern[1:]
+	body := strings.TrimPrefix(target, "*")
+	return strings.HasSuffix(body, suffix)
 }
 
 func meshBound(vs map[string]any) bool {
@@ -371,14 +466,21 @@ func meshBound(vs map[string]any) bool {
 	return false
 }
 
-func meshVirtualServicesFor(svc row, vss []row) []row {
+func waypointVirtualServices(svc row, wp waypoint, vss []row) []row {
+	fqdn := serviceFqdn(svc)
 	var out []row
 	for _, vs := range vss {
 		if vs.spec == nil || !meshBound(vs.spec) {
 			continue
 		}
+		if vs.namespace != svc.namespace && vs.namespace != wp.namespace {
+			continue
+		}
+		if len(jl(vs.spec["http"])) == 0 {
+			continue
+		}
 		for _, h := range jl(vs.spec["hosts"]) {
-			if namesService(js(h), vs.namespace, svc.name, svc.namespace) {
+			if hostMatches(resolveHost(js(h), vs.namespace), fqdn) {
 				out = append(out, vs)
 				break
 			}
@@ -387,62 +489,50 @@ func meshVirtualServicesFor(svc row, vss []row) []row {
 	return out
 }
 
-// istioVSHTTPCap is the agent's cap on a VirtualService's http[] (ResourceMapper MAX_ISTIO_HTTP_ENTRIES).
-const istioVSHTTPCap = 50
-
 func istioWaypointServiceDefaultRetries(self row, joined joinedRows) []string {
-	waypoint, known := waypointOf(self, joined)
+	wp, known := waypointOf(self, joined)
 	if !known {
 		return nil
 	}
-	if waypoint == "" {
+	if wp.name == "" {
 		return []string{}
 	}
+	// the CLI knows when it did not read VirtualServices (the backend cannot tell that from "none", and names the Service)
 	vss := joined(vsJoin)
 	if vss == nil {
 		return nil
 	}
-	var without []string
-	routes, capped := 0, false
-	for _, vs := range meshVirtualServicesFor(self, vss) {
-		http := jmaps(vs.spec["http"])
-		routes += len(http)
-		if len(http) >= istioVSHTTPCap {
-			capped = true
-		}
-		for _, r := range http {
-			if r["retries"] == nil {
-				without = append(without, vs.ref)
-				break
+	if len(waypointVirtualServices(self, wp, vss)) > 0 {
+		return []string{}
+	}
+	for _, route := range orNone(joined(httpRouteJoin)) {
+		for _, ref := range jmaps(route.spec["parentRefs"]) {
+			ns := js(ref["namespace"])
+			if ns == "" {
+				ns = route.namespace
+			}
+			if ref["kind"] == "Service" && js(ref["name"]) == self.name && ns == self.namespace {
+				return []string{}
 			}
 		}
 	}
-	if len(without) > 0 {
-		return []string{"uses waypoint " + waypoint + "; http routes without retries in " + strings.Join(without, ", ") +
-			" start retrying on the mesh default policy"}
-	}
-	if routes == 0 {
-		return []string{"uses waypoint " + waypoint + " and no VirtualService sets retries for it: requests start retrying on the mesh default policy"}
-	}
-	if capped {
-		return nil
-	}
-	return []string{}
+	return []string{"uses waypoint " + wp.namespace + "/" + wp.name + " and no VirtualService or HTTPRoute routes it: " +
+		"from 1.30.3 the waypoint's default route retries on the mesh default policy"}
 }
 
 func istioWaypointServiceSeveralVS(self row, joined joinedRows) []string {
-	waypoint, known := waypointOf(self, joined)
+	wp, known := waypointOf(self, joined)
 	if !known {
 		return nil
 	}
-	if waypoint == "" {
+	if wp.name == "" {
 		return []string{}
 	}
 	vss := joined(vsJoin)
 	if vss == nil {
 		return nil
 	}
-	mine := meshVirtualServicesFor(self, vss)
+	mine := waypointVirtualServices(self, wp, vss)
 	if len(mine) < 2 {
 		return []string{}
 	}
@@ -450,8 +540,8 @@ func istioWaypointServiceSeveralVS(self row, joined joinedRows) []string {
 	for _, vs := range mine {
 		refs = append(refs, vs.ref)
 	}
-	return []string{"uses waypoint " + waypoint + " and " + strconv.Itoa(len(mine)) + " VirtualServices route it (" +
-		strings.Join(refs, ", ") + "): the waypoint now merges them"}
+	return []string{"uses waypoint " + wp.namespace + "/" + wp.name + " and " + strconv.Itoa(len(mine)) +
+		" VirtualServices route it (" + strings.Join(refs, ", ") + "): the waypoint now merges them"}
 }
 
 // ── duplicated hostnames ──
@@ -461,19 +551,19 @@ func serviceHost(host string) (name, ns string, ok bool) {
 		return "", "", false
 	}
 	p := strings.Split(strings.ToLower(host), ".")
-	if len(p) >= 3 && p[2] == "svc" {
+	if len(p) >= 4 && p[2] == "svc" {
 		return p[0], p[1], true
 	}
 	return "", "", false
 }
 
-func serviceExists(services []row, name, ns string) bool {
-	for _, s := range services {
-		if s.name == name && s.namespace == ns {
-			return true
+func findService(services []row, name, ns string) *row {
+	for i := range services {
+		if services[i].name == name && services[i].namespace == ns {
+			return &services[i]
 		}
 	}
-	return false
+	return nil
 }
 
 func istioServiceEntryRedeclaresService(self row, joined joinedRows) []string {
@@ -496,14 +586,50 @@ func istioServiceEntryRedeclaresService(self row, joined joinedRows) []string {
 				return nil
 			}
 		}
-		if serviceExists(services, name, ns) {
+		if findService(services, name, ns) != nil {
 			hits = append(hits, "host "+js(h)+" re-declares Service "+ns+"/"+name+": ztunnel resolves it to the Service for clients outside "+self.namespace)
 		}
 	}
 	return hits
 }
 
-func sharedHosts(self row, joined joinedRows, sameNamespaceToo bool) []string {
+type definer struct {
+	namespace string
+	service   bool
+	created   time.Time
+	known     bool
+	ref       string
+}
+
+// definers: every definition of host (a Service, ServiceEntries); ok false when a join could not be read.
+func definers(host string, joined joinedRows) ([]definer, bool) {
+	entries, services := joined(seJoin), joined(serviceJoin)
+	if entries == nil || services == nil {
+		return nil, false
+	}
+	var out []definer
+	if name, ns, ok := serviceHost(host); ok {
+		if s := findService(services, name, ns); s != nil {
+			t, known := createdOf(*s)
+			out = append(out, definer{s.namespace, true, t, known, "Service " + s.ref})
+		}
+	}
+	for _, e := range entries {
+		if e.spec == nil || e.namespace == "" {
+			continue
+		}
+		for _, eh := range jl(e.spec["hosts"]) {
+			if strings.EqualFold(host, js(eh)) {
+				t, known := createdOf(e)
+				out = append(out, definer{e.namespace, false, t, known, "ServiceEntry " + e.ref})
+				break
+			}
+		}
+	}
+	return out, true
+}
+
+func istioHostInSeveralNamespaces(self row, joined joinedRows) []string {
 	if self.spec == nil {
 		return nil
 	}
@@ -511,63 +637,97 @@ func sharedHosts(self row, joined joinedRows, sameNamespaceToo bool) []string {
 	if !ok {
 		return nil
 	}
-	entries, services := joined(seJoin), joined(serviceJoin)
-	if entries == nil || services == nil {
+	hits := []string{}
+	unknown := false
+	for _, h := range hosts {
+		host := js(h)
+		if host == "" || strings.Contains(host, "*") {
+			continue
+		}
+		defs, ok := definers(host, joined)
+		if !ok {
+			return nil
+		}
+		set := map[string]bool{}
+		for _, d := range defs {
+			set[d.namespace] = true
+		}
+		if len(set) < 2 {
+			continue
+		}
+		var nss []string
+		for ns := range set {
+			nss = append(nss, ns)
+		}
+		sort.Strings(nss)
+		before, after := nss[0], ""
+		for _, d := range defs {
+			if d.service {
+				after = d.namespace
+				break
+			}
+		}
+		if after == "" {
+			var oldest *definer
+			for i := range defs {
+				if !defs[i].known {
+					oldest = nil
+					break
+				}
+				if oldest == nil || defs[i].created.Before(oldest.created) {
+					oldest = &defs[i]
+				}
+			}
+			if oldest == nil {
+				unknown = true
+				continue
+			}
+			after = oldest.namespace
+		}
+		if before != after {
+			hits = append(hits, "host "+host+" is defined in "+strings.Join(nss, ", ")+": 1.30 picks "+after+
+				"'s definition, no longer the alphabetically first "+before)
+		}
+	}
+	if len(hits) > 0 {
+		return hits
+	}
+	if unknown {
+		return nil
+	}
+	return []string{}
+}
+
+func istioDuplicateHostAcrossNamespaces(self row, joined joinedRows) []string {
+	if self.spec == nil {
+		return nil
+	}
+	hosts, ok := self.spec["hosts"].([]any)
+	if !ok {
 		return nil
 	}
 	hits := []string{}
 	for _, h := range hosts {
 		host := js(h)
-		if host == "" {
+		if host == "" || strings.Contains(host, "*") {
 			continue
 		}
-		if name, ns, ok := serviceHost(host); ok && (sameNamespaceToo || ns != self.namespace) && serviceExists(services, name, ns) {
-			hits = append(hits, "host "+host+" is also Service "+ns+"/"+name)
+		defs, ok := definers(host, joined)
+		if !ok {
+			return nil
 		}
-		for _, other := range entries {
-			if other.namespace == "" || other.namespace == self.namespace || other.spec == nil {
-				continue
+		var elsewhere []string
+		for _, d := range defs {
+			if d.namespace != self.namespace {
+				elsewhere = append(elsewhere, d.ref)
 			}
-			for _, oh := range jl(other.spec["hosts"]) {
-				if strings.EqualFold(host, js(oh)) {
-					hits = append(hits, "host "+host+" is also defined by ServiceEntry "+other.ref)
-					break
-				}
-			}
+		}
+		if len(elsewhere) > 0 {
+			hits = append(hits, "host "+host+" is also defined by "+strings.Join(elsewhere, ", ")+
+				": from 1.24 proxies in "+self.namespace+" prefer this definition")
 		}
 	}
 	return hits
-}
-
-func istioHostInSeveralNamespaces(self row, joined joinedRows) []string {
-	hits := sharedHosts(self, joined, false)
-	if len(hits) == 0 {
-		return hits
-	}
-	out := []string{}
-	for _, h := range hits {
-		out = append(out, h+": from 1.30 the Kubernetes Service, then the oldest definition, wins")
-	}
-	return out
-}
-
-func istioDuplicateHostWithSidecar(self row, joined joinedRows) []string {
-	sidecars := joined(sidecarJoin)
-	if sidecars == nil {
-		return nil
-	}
-	if len(sidecars) == 0 {
-		return []string{}
-	}
-	hits := sharedHosts(self, joined, true)
-	if len(hits) == 0 {
-		return hits
-	}
-	out := []string{}
-	for _, h := range hits {
-		out = append(out, h+"; "+strconv.Itoa(len(sidecars))+" Sidecar resource(s): 1.24 unifies which definition wins")
-	}
-	return out
 }
 
 // ── VirtualService wildcard precedence ──
@@ -584,38 +744,20 @@ func covers(w, h string) bool {
 		return true
 	}
 	suffix := a[1:]
-	body := b
-	if strings.HasPrefix(b, "*") {
-		body = b[1:]
-	}
+	body := strings.TrimPrefix(b, "*")
 	return strings.HasSuffix(body, suffix) && len(body) > len(suffix)
 }
 
-func gatewaySet(vs row) map[string]bool {
-	out := map[string]bool{}
-	for _, g := range jl(vs.spec["gateways"]) {
-		s := js(g)
-		if s == "" {
-			continue
-		}
-		if s == "mesh" || strings.Contains(s, "/") {
-			out[s] = true
-		} else {
-			out[vs.namespace+"/"+s] = true
-		}
-	}
-	if len(out) == 0 {
-		out["mesh"] = true
-	}
-	return out
-}
-
+// createdOf: a row's creation time; the epoch stands for unknown.
 func createdOf(r row) (time.Time, bool) {
 	if r.createdAt == "" {
 		return time.Time{}, false
 	}
 	t, err := time.Parse(time.RFC3339, r.createdAt)
-	return t, err == nil
+	if err != nil || t.Unix() <= 0 {
+		return time.Time{}, false
+	}
+	return t, true
 }
 
 func istioOlderWildcardVirtualService(self row, joined joinedRows) []string {
@@ -626,38 +768,43 @@ func istioOlderWildcardVirtualService(self row, joined joinedRows) []string {
 	if !ok {
 		return nil
 	}
+	if !meshBound(self.spec) {
+		return []string{}
+	}
 	var wildcards []string
 	for _, h := range hosts {
 		if strings.HasPrefix(js(h), "*") {
-			wildcards = append(wildcards, js(h))
+			wildcards = append(wildcards, strings.ToLower(js(h)))
 		}
 	}
 	if len(wildcards) == 0 {
 		return []string{}
 	}
-	vss := joined(vsJoin)
-	if vss == nil {
+	vss, services := joined(vsJoin), joined(serviceJoin)
+	if vss == nil || services == nil {
 		return nil
 	}
+	registry := map[string]bool{}
+	for _, s := range services {
+		registry[serviceFqdn(s)] = true
+	}
+	for _, e := range orNone(joined(seJoin)) {
+		for _, h := range jl(e.spec["hosts"]) {
+			registry[strings.ToLower(js(h))] = true
+		}
+	}
 	mine, mineOK := createdOf(self)
-	myGateways := gatewaySet(self)
 	hits := []string{}
 	unknown := false
 	for _, other := range vss {
-		if other.spec == nil || other.ref == self.ref {
-			continue
-		}
-		var shared []string
-		for g := range gatewaySet(other) {
-			if myGateways[g] {
-				shared = append(shared, g)
-			}
-		}
-		if len(shared) == 0 {
+		if other.spec == nil || other.ref == self.ref || !meshBound(other.spec) {
 			continue
 		}
 		for _, oh := range jl(other.spec["hosts"]) {
-			host := js(oh)
+			host := resolveHost(js(oh), other.namespace)
+			if host == "" || strings.Contains(host, "*") || !registry[host] {
+				continue
+			}
 			w := ""
 			for _, x := range wildcards {
 				if covers(x, host) {
@@ -674,8 +821,8 @@ func istioOlderWildcardVirtualService(self row, joined joinedRows) []string {
 				continue
 			}
 			if mine.Before(theirs) {
-				hits = append(hits, "wildcard "+w+" is older than "+other.ref+" ("+host+") on "+strings.Join(sortedStrings(shared), ",")+
-					": from 1.21 the more specific "+other.ref+" wins for "+host)
+				hits = append(hits, "wildcard "+w+" is older than "+other.ref+" ("+host+"): from 1.21 the more specific "+
+					other.ref+" wins for "+host)
 			}
 		}
 	}
@@ -686,16 +833,6 @@ func istioOlderWildcardVirtualService(self row, joined joinedRows) []string {
 		return nil
 	}
 	return []string{}
-}
-
-func sortedStrings(in []string) []string {
-	out := append([]string(nil), in...)
-	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && out[j] < out[j-1]; j-- {
-			out[j], out[j-1] = out[j-1], out[j]
-		}
-	}
-	return out
 }
 
 // ── PeerAuthentication ──
@@ -731,6 +868,32 @@ func namespaceWide(pas []row, ns string) *row {
 	return best
 }
 
+// rootNamespace: meshConfig.rootNamespace, istio-system's mesh ConfigMap first; ok false when a mesh ConfigMap did not parse.
+func rootNamespace(mesh []row) (string, bool) {
+	other := ""
+	for _, cm := range mesh {
+		m := jm(cm.spec["istioMesh"])
+		if m == nil {
+			continue
+		}
+		if jtrue(m["parseError"]) {
+			return "", false
+		}
+		if r := js(m["rootNamespace"]); r != "" {
+			if cm.namespace == "istio-system" {
+				return r, true
+			}
+			if other == "" {
+				other = r
+			}
+		}
+	}
+	if other == "" {
+		return "istio-system", true
+	}
+	return other, true
+}
+
 // istioPortStrictUnderMeshStrict mirrors IstioJoinChecks.portStrictUnderMeshStrict (GHSA-rr2c-p22p-6r9r, fixed in
 // 1.30.8 / 1.31.4).
 func istioPortStrictUnderMeshStrict(self row, joined joinedRows) []string {
@@ -762,12 +925,9 @@ func istioPortStrictUnderMeshStrict(self row, joined joinedRows) []string {
 	if pas == nil || mesh == nil {
 		return nil
 	}
-	root := "istio-system"
-	for _, cm := range mesh {
-		if r := js(jm(cm.spec["istioMesh"])["rootNamespace"]); r != "" {
-			root = r
-			break
-		}
+	root, ok := rootNamespace(mesh)
+	if !ok {
+		return nil
 	}
 	if ns := namespaceWide(pas, self.namespace); ns != nil && mtlsMode(ns.spec) != "UNSET" {
 		return []string{}
@@ -776,6 +936,7 @@ func istioPortStrictUnderMeshStrict(self row, joined joinedRows) []string {
 	if rootCfg == nil || mtlsMode(rootCfg.spec) != "STRICT" {
 		return []string{}
 	}
-	return []string{"mode " + mode + " with STRICT port(s) " + strings.Join(sortedStrings(strict), ", ") + ", no namespace-wide mode in " +
+	sort.Strings(strict)
+	return []string{"mode " + mode + " with STRICT port(s) " + strings.Join(strict, ", ") + ", no namespace-wide mode in " +
 		self.namespace + ", mesh-wide STRICT " + rootCfg.ref + ": ambient starts enforcing mTLS on those ports"}
 }

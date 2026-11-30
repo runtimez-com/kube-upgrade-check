@@ -1,6 +1,7 @@
 package generated
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -15,12 +16,9 @@ func joinOf(byKind map[string][]row) joinedRows {
 		if !ok {
 			return nil
 		}
-		if j.nameRegex == "" {
-			return rows
-		}
 		out := []row{}
 		for _, r := range rows {
-			if (j.nameRegex == "^istio-cni-config$" && r.name == "istio-cni-config") || (j.nameRegex == "^istio$" && r.name == "istio") {
+			if (j.nameRegex == "" || regexp.MustCompile(j.nameRegex).MatchString(r.name)) && (j.namespace == "" || r.namespace == j.namespace) {
 				out = append(out, r)
 			}
 		}
@@ -51,21 +49,33 @@ func judged(t *testing.T, label string, got []string, wantHit bool) {
 }
 
 func istioParent(listeners ...any) map[string]any {
-	return map[string]any{"parentsRead": true, "parents": []any{map[string]any{"namespace": "gw", "name": "g", "resolved": true,
+	return map[string]any{"parentsRead": true, "parents": []any{map[string]any{"namespace": "app", "name": "g", "resolved": true,
 		"controllerName": "istio.io/gateway-controller", "listeners": listeners}}, "statusParents": []any{}}
 }
 
 func TestIstioRouteChecks(t *testing.T) {
-	tls := map[string]any{"name": "tls", "port": int64(443), "protocol": "TLS", "hostname": "*.example.com"}
-	broad := istioParent(tls)
-	broad["hostnames"] = []any{"*.com"}
-	judged(t, "broad", istioTLSRouteNarrowerListener(obj("app", "r", nil, broad), nil), true)
-	exact := istioParent(tls)
-	exact["hostnames"] = []any{"*.example.com"}
-	judged(t, "exact", istioTLSRouteNarrowerListener(obj("app", "r", nil, exact), nil), false)
-	judged(t, "tls listener", istioTLSRouteTLSListener(obj("app", "r", nil, exact), nil), true)
+	tls := map[string]any{"name": "tls", "port": int64(443), "protocol": "TLS", "hostname": "*.example.com", "allowedFrom": "All"}
+	route := func(hosts ...any) row {
+		s := istioParent(tls)
+		s["hostnames"] = hosts
+		return obj("app", "r", nil, s)
+	}
+	judged(t, "broad", istioTLSRouteNarrowerListener(route("*.com"), nil), true)
+	judged(t, "no hostnames is *", istioTLSRouteNarrowerListener(route(), nil), true)
+	judged(t, "exact", istioTLSRouteNarrowerListener(route("*.example.com"), nil), false)
+	judged(t, "tls listener", istioTLSRouteTLSListener(route("*.example.com"), nil), true)
+	same := map[string]any{"name": "tls", "port": int64(443), "protocol": "TLS", "hostname": "*.example.com", "allowedFrom": "Same"}
+	s := istioParent(same)
+	s["parents"].([]any)[0].(map[string]any)["namespace"] = "gw"
+	s["hostnames"] = []any{"*.com"}
+	judged(t, "listener admits only its own namespace", istioTLSRouteNarrowerListener(obj("app", "r", nil, s), nil), false)
+	statusOnly := map[string]any{"parentsRead": true, "parents": []any{map[string]any{"namespace": "infra", "name": "g"}},
+		"hostnames": []any{"*.com"}, "statusParents": []any{map[string]any{"controllerName": "istio.io/gateway-controller"}}}
+	if got := istioTLSRouteNarrowerListener(obj("app", "r", nil, statusOnly), nil); got != nil {
+		t.Errorf("status without the Gateway's listeners: %#v, want unjudged", got)
+	}
 	// the CLI's own route projection carries no resolved parents: the route rules decline, never clear
-	if got := istioTLSRouteNarrowerListener(obj("app", "r", nil, map[string]any{"statusParents": []any{}}), nil); got != nil {
+	if got := istioTLSRouteNarrowerListener(obj("app", "r", nil, map[string]any{"hostnames": []any{}, "statusParents": []any{}}), nil); got != nil {
 		t.Errorf("no parents projected: %#v, want unjudged", got)
 	}
 	if got := istioHTTPRouteCors(obj("app", "r", nil, map[string]any{"statusParents": []any{}}), nil); got != nil {
@@ -74,8 +84,10 @@ func TestIstioRouteChecks(t *testing.T) {
 	cors := istioParent()
 	cors["rules"] = []any{map[string]any{"filters": []any{map[string]any{"type": "CORS"}}}}
 	judged(t, "cors", istioHTTPRouteCors(obj("app", "r", nil, cors), nil), true)
-	if !broaderThan("*.com", "foo.example.com") || broaderThan("*.example.com", "*.example.com") || broaderThan("api.example.com", "*.example.com") {
-		t.Error("broaderThan")
+	gamma := map[string]any{"parentsRead": true, "parentRefs": []any{map[string]any{"kind": "Service", "name": "api"}},
+		"rules": cors["rules"], "statusParents": []any{}}
+	if got := istioHTTPRouteCors(obj("app", "r", nil, gamma), nil); got != nil {
+		t.Errorf("unreported mesh route: %#v, want unjudged", got)
 	}
 }
 
@@ -87,9 +99,11 @@ func TestIstioWorkloadEntryAndCni(t *testing.T) {
 	judged(t, "tunnel", istioAutoRegisteredNoTunnel(we, nil), false)
 
 	amb := map[string]string{"istio.io/dataplane-mode": "ambient"}
-	cm := obj("istio-system", "istio-cni-config", nil, map[string]any{"istioCni": map[string]any{"excludeNamespaces": []any{"amb-x"}}})
-	j := joinOf(map[string][]row{"ConfigMap": {cm}})
+	cm := obj("istio-system", "istio-cni-config", nil, map[string]any{"istioCni": map[string]any{"excludeNamespaces": []any{"amb-x", "pods-x"}}})
+	pod := obj("pods-x", "web-0", amb, nil)
+	j := joinOf(map[string][]row{"ConfigMap": {cm}, "Pod": {pod}})
 	judged(t, "excluded ambient", istioCniExcludedAmbientNamespace(obj("", "amb-x", amb, nil), j), true)
+	judged(t, "excluded with ambient pods", istioCniExcludedAmbientNamespace(obj("", "pods-x", nil, nil), j), true)
 	judged(t, "ambient not excluded", istioCniExcludedAmbientNamespace(obj("", "amb", amb, nil), j), false)
 	old := joinOf(map[string][]row{"ConfigMap": {obj("istio-system", "istio-cni-config", nil, map[string]any{})}})
 	if got := istioCniExcludedAmbientNamespace(obj("", "amb-x", amb, nil), old); got != nil {
@@ -106,45 +120,73 @@ func vsRow(ns, name, created string, spec map[string]any) row {
 	return r
 }
 
-func TestIstioWaypointChecks(t *testing.T) {
-	nss := []row{obj("", "amb", map[string]string{"istio.io/use-waypoint": "wp"}, nil)}
-	vss := []row{
-		obj("amb", "set", nil, map[string]any{"hosts": []any{"retries-set"}, "http": []any{map[string]any{"retries": map[string]any{}}}}),
-		obj("amb", "p1", nil, map[string]any{"hosts": []any{"partial.amb.svc.cluster.local"}, "http": []any{map[string]any{"retries": map[string]any{}}, map[string]any{}}}),
-		obj("amb", "p2", nil, map[string]any{"hosts": []any{"partial"}, "http": []any{map[string]any{"retries": map[string]any{}}}}),
-		obj("amb", "ingress", nil, map[string]any{"hosts": []any{"no-vs"}, "gateways": []any{"ingress"}, "http": []any{map[string]any{"retries": map[string]any{}}}}),
+func vsSpec(hosts []any, gateways []any, http bool) map[string]any {
+	s := map[string]any{"hosts": hosts}
+	if gateways != nil {
+		s["gateways"] = gateways
 	}
-	j := joinOf(map[string][]row{"Namespace": nss, "VirtualService": vss})
-	judged(t, "no mesh VS", istioWaypointServiceDefaultRetries(obj("amb", "no-vs", nil, nil), j), true)
-	judged(t, "retries set", istioWaypointServiceDefaultRetries(obj("amb", "retries-set", nil, nil), j), false)
-	judged(t, "partial", istioWaypointServiceDefaultRetries(obj("amb", "partial", nil, nil), j), true)
+	if http {
+		s["http"] = []any{map[string]any{}}
+	}
+	return s
+}
+
+func TestIstioWaypointChecks(t *testing.T) {
+	nss := []row{obj("", "amb", map[string]string{"istio.io/use-waypoint": "wp", "istio.io/use-waypoint-namespace": "wpns"}, nil)}
+	vss := []row{
+		obj("amb", "a", nil, vsSpec([]any{"routed"}, nil, true)),
+		obj("wpns", "b", nil, vsSpec([]any{"routed.amb.svc.cluster.local"}, nil, true)),
+		obj("other", "far", nil, vsSpec([]any{"far.amb.svc.cluster.local"}, nil, true)),
+		obj("amb", "tcp", nil, vsSpec([]any{"tcp"}, nil, false)),
+		obj("amb", "ingress", nil, vsSpec([]any{"ingress-only"}, []any{"rtz-ingress"}, true)),
+		obj("amb", "wild", nil, vsSpec([]any{"*.amb.svc.cluster.local"}, []any{"mesh"}, true)),
+	}
+	j := joinOf(map[string][]row{"Namespace": nss, "VirtualService": vss, "HTTPRoute": {
+		obj("amb", "to-gamma", nil, map[string]any{"parentRefs": []any{map[string]any{"kind": "Service", "name": "gamma"}}})}})
+	noWild := joinOf(map[string][]row{"Namespace": nss, "VirtualService": vss[:5], "HTTPRoute": {
+		obj("amb", "to-gamma", nil, map[string]any{"parentRefs": []any{map[string]any{"kind": "Service", "name": "gamma"}}})}})
+	judged(t, "routed by a VirtualService", istioWaypointServiceDefaultRetries(obj("amb", "routed", nil, nil), noWild), false)
+	judged(t, "VirtualService in a third namespace", istioWaypointServiceDefaultRetries(obj("amb", "far", nil, nil), noWild), true)
+	judged(t, "tcp-only VirtualService", istioWaypointServiceDefaultRetries(obj("amb", "tcp", nil, nil), noWild), true)
+	judged(t, "gateway-only VirtualService", istioWaypointServiceDefaultRetries(obj("amb", "ingress-only", nil, nil), noWild), true)
+	judged(t, "HTTPRoute parent", istioWaypointServiceDefaultRetries(obj("amb", "gamma", nil, nil), noWild), false)
+	judged(t, "wildcard VirtualService routes it", istioWaypointServiceDefaultRetries(obj("amb", "far", nil, nil), j), false)
 	judged(t, "opted out", istioWaypointServiceDefaultRetries(obj("amb", "x", map[string]string{"istio.io/use-waypoint": "none"}, nil), j), false)
-	judged(t, "two VS", istioWaypointServiceSeveralVS(obj("amb", "partial", nil, nil), j), true)
-	judged(t, "one VS", istioWaypointServiceSeveralVS(obj("amb", "retries-set", nil, nil), j), false)
-	if got := istioWaypointServiceDefaultRetries(obj("amb", "no-vs", nil, nil), joinOf(map[string][]row{"Namespace": nss})); got != nil {
+	judged(t, "two VS (Service + waypoint namespace)", istioWaypointServiceSeveralVS(obj("amb", "routed", nil, nil), noWild), true)
+	judged(t, "one VS", istioWaypointServiceSeveralVS(obj("amb", "far", nil, nil), noWild), false)
+	if got := istioWaypointServiceSeveralVS(obj("amb", "routed", nil, nil), joinOf(map[string][]row{"Namespace": nss})); got != nil {
 		t.Errorf("VirtualServices unread: %#v", got)
 	}
 }
 
+func seRow(ns, name, created string, hosts ...any) row {
+	r := obj(ns, name, nil, map[string]any{"hosts": hosts})
+	r.createdAt = created
+	return r
+}
+
 func TestIstioHostChecks(t *testing.T) {
 	ses := []row{
-		obj("a", "shared", nil, map[string]any{"hosts": []any{"api.example.com"}}),
-		obj("b", "shared", nil, map[string]any{"hosts": []any{"api.example.com"}}),
-		obj("prod", "own", nil, map[string]any{"hosts": []any{"ratings.prod.svc.cluster.local"}}),
-		obj("shop", "redeclare", nil, map[string]any{"hosts": []any{"ratings.prod.svc.cluster.local"}}),
-		obj("shop", "ghost", nil, map[string]any{"hosts": []any{"ghost.prod.svc"}}),
+		seRow("a", "shared", "2026-02-01T00:00:00Z", "api.example.com"),
+		seRow("b", "shared", "2026-01-01T00:00:00Z", "api.example.com"),
+		seRow("c", "same-pick", "2026-01-01T00:00:00Z", "x.example.com"),
+		seRow("d", "same-pick", "2026-02-01T00:00:00Z", "x.example.com"),
+		seRow("aaa", "override", "2026-01-01T00:00:00Z", "web.zoo.svc.cluster.local"),
+		seRow("prod", "same-ns", "2026-01-01T00:00:00Z", "ratings.prod.svc.cluster.local"),
+		seRow("shop", "ghost", "", "ghost.prod.svc.cluster.local"),
+		seRow("shop", "bare", "", "ratings.prod.svc"),
 	}
-	svcs := []row{obj("prod", "ratings", nil, nil)}
-	j := joinOf(map[string][]row{"ServiceEntry": ses, "Service": svcs, "Sidecar": {}})
-	judged(t, "redeclare", istioServiceEntryRedeclaresService(ses[3], j), true)
-	judged(t, "ghost", istioServiceEntryRedeclaresService(ses[4], j), false)
-	judged(t, "1.30 a/shared", istioHostInSeveralNamespaces(ses[0], j), true)
-	judged(t, "1.30 prod/own shares with shop's SE", istioHostInSeveralNamespaces(ses[2], j), true)
-	judged(t, "1.24 no Sidecar", istioDuplicateHostWithSidecar(ses[2], j), false)
-	withSidecar := joinOf(map[string][]row{"ServiceEntry": {ses[2]}, "Service": svcs, "Sidecar": {obj("shop", "default", nil, nil)}})
-	judged(t, "1.24 same-namespace Service with a Sidecar", istioDuplicateHostWithSidecar(ses[2], withSidecar), true)
-	judged(t, "1.30 same-namespace Service only", istioHostInSeveralNamespaces(ses[2], withSidecar), false)
-	if got := istioServiceEntryRedeclaresService(ses[3], joinOf(map[string][]row{})); got != nil {
+	svcs := []row{obj("zoo", "web", nil, nil), obj("prod", "ratings", nil, nil)}
+	j := joinOf(map[string][]row{"ServiceEntry": ses, "Service": svcs})
+	judged(t, "redeclare", istioServiceEntryRedeclaresService(ses[4], j), true)
+	judged(t, "ghost", istioServiceEntryRedeclaresService(ses[6], j), false)
+	judged(t, "bare .svc is not a Service hostname", istioServiceEntryRedeclaresService(ses[7], j), false)
+	judged(t, "1.30 oldest b over alphabetical a", istioHostInSeveralNamespaces(ses[0], j), true)
+	judged(t, "1.30 same pick", istioHostInSeveralNamespaces(ses[2], j), false)
+	judged(t, "1.30 Service zoo over alphabetical aaa", istioHostInSeveralNamespaces(ses[4], j), true)
+	judged(t, "1.24 shared elsewhere", istioDuplicateHostAcrossNamespaces(ses[2], j), true)
+	judged(t, "1.24 same-namespace Service only", istioDuplicateHostAcrossNamespaces(ses[5], j), false)
+	if got := istioServiceEntryRedeclaresService(ses[4], joinOf(map[string][]row{})); got != nil {
 		t.Errorf("Services unread: %#v", got)
 	}
 }
@@ -152,17 +194,21 @@ func TestIstioHostChecks(t *testing.T) {
 func TestIstioWildcardPrecedence(t *testing.T) {
 	old := vsRow("web", "wild-old", "2026-01-01T00:00:00Z", map[string]any{"hosts": []any{"*.example.com"}})
 	newer := vsRow("web", "api-new", "2026-02-01T00:00:00Z", map[string]any{"hosts": []any{"api.example.com"}})
+	notRegistry := vsRow("web", "blog", "2026-02-01T00:00:00Z", map[string]any{"hosts": []any{"blog.example.com"}})
+	svcWild := vsRow("web", "svc-wild", "2026-01-01T00:00:00Z", map[string]any{"hosts": []any{"*.web.svc.cluster.local"}})
+	short := vsRow("web", "cart", "2026-02-01T00:00:00Z", map[string]any{"hosts": []any{"cart"}})
 	gw := vsRow("web", "wild-gw", "2026-01-01T00:00:00Z", map[string]any{"hosts": []any{"*.example.com"}, "gateways": []any{"ingress"}})
-	wildNew := vsRow("web", "wild-new", "2026-03-01T00:00:00Z", map[string]any{"hosts": []any{"*.example.com"}})
-	j := joinOf(map[string][]row{"VirtualService": {old, newer, gw, wildNew}})
+	j := joinOf(map[string][]row{"VirtualService": {old, newer, notRegistry, svcWild, short, gw},
+		"Service": {obj("web", "cart", nil, nil)}, "ServiceEntry": {seRow("web", "api", "", "api.example.com")}})
 	got := istioOlderWildcardVirtualService(old, j)
 	judged(t, "older wildcard", got, true)
-	if len(got) > 0 && !strings.Contains(got[0], "web/api-new wins for api.example.com") {
-		t.Errorf("evidence: %v", got)
+	if len(got) != 1 || !strings.Contains(got[0], "web/api-new wins for api.example.com") {
+		t.Errorf("evidence (a non-registry host must not count): %v", got)
 	}
-	judged(t, "different gateway", istioOlderWildcardVirtualService(gw, j), false)
-	judged(t, "newer wildcard", istioOlderWildcardVirtualService(wildNew, j), false)
-	noTime := joinOf(map[string][]row{"VirtualService": {obj("web", "wild", nil, map[string]any{"hosts": []any{"*.example.com"}}), newer}})
+	judged(t, "short name resolves", istioOlderWildcardVirtualService(svcWild, j), true)
+	judged(t, "gateway-bound", istioOlderWildcardVirtualService(gw, j), false)
+	noTime := joinOf(map[string][]row{"VirtualService": {obj("web", "wild", nil, map[string]any{"hosts": []any{"*.example.com"}}), newer},
+		"Service": {}, "ServiceEntry": {seRow("web", "api", "", "api.example.com")}})
 	if got := istioOlderWildcardVirtualService(obj("web", "wild", nil, map[string]any{"hosts": []any{"*.example.com"}}), noTime); got != nil {
 		t.Errorf("no creation time: %#v, want unjudged", got)
 	}
@@ -192,6 +238,11 @@ func TestIstioPortLevelStrict(t *testing.T) {
 	moved := joinOf(map[string][]row{"PeerAuthentication": {root, subject},
 		"ConfigMap": {obj("istio-system", "istio", nil, map[string]any{"istioMesh": map[string]any{"rootNamespace": "mesh-root"}})}})
 	judged(t, "root namespace from meshConfig", istioPortStrictUnderMeshStrict(subject, moved), false)
+	broken := joinOf(map[string][]row{"PeerAuthentication": {root, subject},
+		"ConfigMap": {obj("istio-system", "istio", nil, map[string]any{"istioMesh": map[string]any{"parseError": true}})}})
+	if got := istioPortStrictUnderMeshStrict(subject, broken); got != nil {
+		t.Errorf("mesh parse error: %#v, want unjudged", got)
+	}
 }
 
 func TestObjectChecksAreRegisteredAndTheirJoinsWanted(t *testing.T) {

@@ -66,6 +66,12 @@
       "target": "istio-workloadentry-autoregistered-no-tunnel-label",
       "reason": "names a WorkloadEntry carrying the istio.io/autoRegistrationGroup annotation and no networking.istio.io/tunnel label — both on every collected row"
     },
+    "gate": {
+      "kind": "IMAGE_REPOSITORY_PRESENT",
+      "objectKind": "DaemonSet",
+      "target": "/ztunnel",
+      "reason": "only an ambient (ztunnel) data plane is affected; a sidecar-only mesh has nothing to do"
+    },
     "quote": "workloads auto-registered before upgrading continue to be reached over plaintext until either they re-register (reconnect a fresh instance) or the label (`networking.istio.io/tunnel=http`) is added to their existing WorkloadEntry.",
     "remediation": "Only meshes where VM proxies speak HBONE are affected: ambient-enrolled VMs, or sidecar meshes running with `ENABLE_HBONE=true` on the proxy and `PILOT_ENABLE_SIDECAR_HBONE_LISTENING=true` on istiod. There, for each auto-registered WorkloadEntry (annotated `istio.io/autoRegistrationGroup`) without the `networking.istio.io/tunnel` label, restart the VM/proxy so it re-registers, or add the label by hand — until then that workload is reached over plaintext. A plain sidecar mesh's unlabelled entries are correct as they are.",
     "verifyCommand": "kubectl get workloadentries.networking.istio.io -A -o json | jq -r '.items[] | select(.metadata.annotations[\"istio.io/autoRegistrationGroup\"] != null) | select(.metadata.labels[\"networking.istio.io/tunnel\"] == null) | .metadata.namespace + \"/\" + .metadata.name'  # each printed WorkloadEntry was auto-registered before 1.31 and stays plaintext until it re-registers or is labelled",

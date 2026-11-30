@@ -30,15 +30,15 @@
   {
     "ruleId": "rtz-istio-1.24-unified-sidecar-scope",
     "severity": "MEDIUM",
-    "title": "Conflict resolution is now the same with and without a `Sidecar` resource — meshes using `Sidecar` may pick a different Service for a duplicated hostname",
+    "title": "Duplicated hostnames now resolve the same with and without a `Sidecar` resource — a proxy prefers its own namespace's definition first",
     "detection": {
       "kind": "CODED_CHECK",
       "objectKind": "ServiceEntry",
-      "target": "istio-duplicate-host-with-sidecar",
-      "reason": "names a ServiceEntry whose host is also a Service, or a ServiceEntry in another namespace, when the cluster has a Sidecar resource (which workloads the Sidecars select is not compared)"
+      "target": "istio-duplicate-host-across-namespaces",
+      "reason": "names a ServiceEntry whose host another namespace also defines (a Service or a ServiceEntry): proxies in its namespace now prefer it, where before a proxy without a Sidecar took the Kubernetes Service (and one with a Sidecar an arbitrary definition); a Service and a ServiceEntry in the same namespace resolve as before"
     },
     "quote": "New behavior: prefer the Service in the same namespace as the proxy, then the Kubernetes Service (not ServiceEntry), else pick an arbitrary one.",
-    "remediation": "Where a hostname is defined more than once (a Service and a ServiceEntry, or the same Gateway API route in several namespaces) and workloads have a `Sidecar` resource, the preferred definition may change at 1.24 as the note's table describes. Review duplicated hosts in namespaces with a Sidecar; `PILOT_UNIFIED_SIDECAR_SCOPE=false` on istiod restores the old behaviour temporarily.",
+    "remediation": "Where a hostname is defined in more than one namespace (a Service and a ServiceEntry, or ServiceEntries in several namespaces), proxies in a namespace that defines it start preferring their own definition at 1.24 — before, a proxy without a `Sidecar` took the Kubernetes Service. Deduplicate the hostnames, or set `PILOT_UNIFIED_SIDECAR_SCOPE=false` on istiod to keep the old behaviour temporarily.",
     "verifyCommand": "kubectl get sidecars.networking.istio.io -A -o json | jq -r '.items[] | .metadata.namespace + \"/\" + .metadata.name'  # workloads selected by a printed Sidecar follow the unified conflict resolution from 1.24"
   },
   {

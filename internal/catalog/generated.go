@@ -155,7 +155,7 @@ var CodedCheckIDs = map[string]bool{
 	"istio-waypoint-service-several-virtualservices":         true,
 	"istio-serviceentry-redeclares-service-host":             true,
 	"istio-host-defined-in-several-namespaces":               true,
-	"istio-duplicate-host-with-sidecar":                      true,
+	"istio-duplicate-host-across-namespaces":                 true,
 	"istio-vs-older-wildcard-overlaps-specific-host":         true,
 	"istio-peerauthentication-port-strict-under-mesh-strict": true,
 }
