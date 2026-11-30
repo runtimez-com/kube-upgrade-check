@@ -158,6 +158,11 @@ var CodedCheckIDs = map[string]bool{
 	"istio-duplicate-host-across-namespaces":                 true,
 	"istio-vs-older-wildcard-overlaps-specific-host":         true,
 	"istio-peerauthentication-port-strict-under-mesh-strict": true,
+	// Istio rules phase 4b (agent 0.4.181 rows)
+	"istio-waypoint-without-use-waypoint-label":    true,
+	"istio-gateway-pods-unexpected-serviceaccount": true,
+	"istio-listenerset-listener-conflict":          true,
+	"istio-destinationrule-exportto-no-merge":      true,
 }
 
 // KnownDetectionKinds is every kind the pipeline can emit. A rule naming anything else is a
