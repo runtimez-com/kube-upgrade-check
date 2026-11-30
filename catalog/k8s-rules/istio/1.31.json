@@ -70,7 +70,7 @@
       "kind": "IMAGE_REPOSITORY_PRESENT",
       "objectKind": "DaemonSet",
       "target": "/ztunnel",
-      "reason": "only an ambient (ztunnel) data plane is affected; a sidecar-only mesh has nothing to do"
+      "reason": "only a mesh whose VM proxies speak HBONE is affected; the ztunnel DaemonSet marks an ambient one (a sidecar mesh running ENABLE_HBONE without ztunnel is not recognised: those env flags are not read)"
     },
     "quote": "workloads auto-registered before upgrading continue to be reached over plaintext until either they re-register (reconnect a fresh instance) or the label (`networking.istio.io/tunnel=http`) is added to their existing WorkloadEntry.",
     "remediation": "Only meshes where VM proxies speak HBONE are affected: ambient-enrolled VMs, or sidecar meshes running with `ENABLE_HBONE=true` on the proxy and `PILOT_ENABLE_SIDECAR_HBONE_LISTENING=true` on istiod. There, for each auto-registered WorkloadEntry (annotated `istio.io/autoRegistrationGroup`) without the `networking.istio.io/tunnel` label, restart the VM/proxy so it re-registers, or add the label by hand — until then that workload is reached over plaintext. A plain sidecar mesh's unlabelled entries are correct as they are.",

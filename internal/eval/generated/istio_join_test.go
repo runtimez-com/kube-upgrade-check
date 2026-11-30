@@ -150,6 +150,9 @@ func TestIstioWaypointChecks(t *testing.T) {
 	judged(t, "tcp-only VirtualService", istioWaypointServiceDefaultRetries(obj("amb", "tcp", nil, nil), noWild), true)
 	judged(t, "gateway-only VirtualService", istioWaypointServiceDefaultRetries(obj("amb", "ingress-only", nil, nil), noWild), true)
 	judged(t, "HTTPRoute parent", istioWaypointServiceDefaultRetries(obj("amb", "gamma", nil, nil), noWild), false)
+	consumer := joinOf(map[string][]row{"Namespace": nss, "VirtualService": vss[:5], "HTTPRoute": {
+		obj("consumer", "override", nil, map[string]any{"parentRefs": []any{map[string]any{"kind": "Service", "name": "gamma", "namespace": "amb"}}})}})
+	judged(t, "HTTPRoute in a consumer namespace never reaches the waypoint", istioWaypointServiceDefaultRetries(obj("amb", "gamma", nil, nil), consumer), true)
 	judged(t, "wildcard VirtualService routes it", istioWaypointServiceDefaultRetries(obj("amb", "far", nil, nil), j), false)
 	judged(t, "opted out", istioWaypointServiceDefaultRetries(obj("amb", "x", map[string]string{"istio.io/use-waypoint": "none"}, nil), j), false)
 	judged(t, "two VS (Service + waypoint namespace)", istioWaypointServiceSeveralVS(obj("amb", "routed", nil, nil), noWild), true)

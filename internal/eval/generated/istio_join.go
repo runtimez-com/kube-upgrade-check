@@ -505,7 +505,12 @@ func istioWaypointServiceDefaultRetries(self row, joined joinedRows) []string {
 	if len(waypointVirtualServices(self, wp, vss)) > 0 {
 		return []string{}
 	}
+	// an HTTPRoute becomes a VirtualService in its own namespace, so only one in the Service's or the waypoint's
+	// namespace reaches the waypoint
 	for _, route := range orNone(joined(httpRouteJoin)) {
+		if route.namespace != self.namespace && route.namespace != wp.namespace {
+			continue
+		}
 		for _, ref := range jmaps(route.spec["parentRefs"]) {
 			ns := js(ref["namespace"])
 			if ns == "" {
@@ -780,15 +785,15 @@ func istioOlderWildcardVirtualService(self row, joined joinedRows) []string {
 	if len(wildcards) == 0 {
 		return []string{}
 	}
-	vss, services := joined(vsJoin), joined(serviceJoin)
-	if vss == nil || services == nil {
+	vss, services, entries := joined(vsJoin), joined(serviceJoin), joined(seJoin)
+	if vss == nil || services == nil || entries == nil {
 		return nil
 	}
 	registry := map[string]bool{}
 	for _, s := range services {
 		registry[serviceFqdn(s)] = true
 	}
-	for _, e := range orNone(joined(seJoin)) {
+	for _, e := range entries {
 		for _, h := range jl(e.spec["hosts"]) {
 			registry[strings.ToLower(js(h))] = true
 		}

@@ -173,7 +173,7 @@ afae0bcc41432094ca1efcb048a7b94f0dc8f31473756f5715cc295485331ed4  k8s-rules/isti
 3d059a1be2cd19543bdd1de35cc3b1d8741ff4d1defddab696e1afb62ead8e1f  k8s-rules/istio/1.28.json
 0a5d8503c2c71b84c7d93470575bda1e0501571283f2a6188ebf6b89b203cb45  k8s-rules/istio/1.29.json
 9dded09c5ba89f4b30eafdcf5ec9d7f9ab09e73fdcdb5ad22b33d9ad0a856803  k8s-rules/istio/1.30.json
-1a4076932634a5eb26b16e205e5dca830bf217898193ed35cf969dc882f485be  k8s-rules/istio/1.31.json
+094a55540583cea3196738496cc20ee407360f6b3fa4f2c188d9130e53fbc886  k8s-rules/istio/1.31.json
 1618b037cbe14ad35daa40a43bd48ddf62bdf81ab1356191438dc4bbfbb6c2d9  k8s-rules/istio/1.32.json
 ca1e63df814fc0fa1c19ac51a69e695b26fbb7d462e460ae3bc7784a8b66eaa8  k8s-rules/istio/_excluded.json
 c90f12cfdf36822b248eb80cbe67a530b4bd2027b3040dc533d99c459be3f6eb  k8s-rules/karpenter/0.24.json
