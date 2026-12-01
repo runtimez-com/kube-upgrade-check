@@ -153,6 +153,23 @@
     "verifyCommand": "kubectl get ciliumnetworkpolicies.cilium.io,ciliumclusterwidenetworkpolicies.cilium.io -A -o json 2>/dev/null | jq -r '.items[] | select(.spec == null and .specs == null) | \"\\(.kind) \\(.metadata.namespace // \"-\")/\\(.metadata.name)\"'  # each row is an empty policy the API server will refuse on update"
   },
   {
+    "ruleId": "rtz-cilium-1.20-egress-toservices-toports-unresolved-denied",
+    "severity": "MEDIUM",
+    "title": "Egress `toServices` + `toPorts` naming a missing or backend-less Service now denies instead of allowing any destination (from 1.18.17 / 1.19.11 / 1.20.5)",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the agent's Cilium projection names policy features but not `toServices`, and a policy's Service references are not joined to Services or their endpoints — run the command"
+    },
+    "quote": "Egress policy rules that combine `toServices` with `toPorts` no longer allow traffic to any destination on those ports when the referenced Service doesn't exist or is selector-less with no backends.",
+    "remediation": "Before this release such a rule silently allowed the workload to reach ANY destination on those ports; from it, that traffic is denied until the Service exists and, if it has no selector, has endpoints — so traffic an application was relying on through the over-broad allow is dropped. For each row the command prints, confirm the named Service exists (`*` = any namespace) and, for a selector-less Service, that it has EndpointSlices; or replace the `toServices` peer with `toEndpoints` / `toCIDRSet` / `toFQDNs` naming the real destination. The deny also applies briefly right after the agent starts, before Services are synced.",
+    "verifyCommand": "kubectl get ciliumnetworkpolicies.cilium.io,ciliumclusterwidenetworkpolicies.cilium.io -A -o json 2>/dev/null | jq -r '.items[] | . as $p | [(.spec // empty), (.specs[]?)] | map((.egress // [])[]) | .[] | select(((.toServices // []) | length != 0) and ((.toPorts // []) | length != 0)) | .toServices[] | \"\\($p.kind) \\($p.metadata.namespace // \"-\")/\\($p.metadata.name) -> \" + (if .k8sService then \"Service \\(if (.k8sService.namespace // \"\") == \"\" then \"*\" else .k8sService.namespace end)/\\(.k8sService.serviceName // \"?\")\" else \"Services selected by \\(.k8sServiceSelector | tojson)\" end)'  # each row names a Service that must exist (and, when it has no selector, have endpoints) before the upgrade; * = any namespace",
+    "introducedIn": [
+      "1.18.17",
+      "1.19.11",
+      "1.20.5"
+    ]
+  },
+  {
     "ruleId": "rtz-cilium-1.20-mcs-api-crds-v1beta1",
     "severity": "MEDIUM",
     "title": "Cluster Mesh MCS-API: self-managed ServiceExport / ServiceImport CRDs must serve `v1beta1`",
