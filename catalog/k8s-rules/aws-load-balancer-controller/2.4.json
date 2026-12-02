@@ -126,7 +126,7 @@
       "reason": "checked for the four deprecated attribute annotations on a classed Service — one the controller owns"
     },
     "quote": "the following annotations are deprecated in v2.3.0 release in favor of service.beta.kubernetes.io/aws-load-balancer-attributes",
-    "remediation": "Move the settings into service.beta.kubernetes.io/aws-load-balancer-attributes (access_logs.s3.enabled, access_logs.s3.bucket, access_logs.s3.prefix, load_balancing.cross_zone.enabled — carry the CURRENT values over) and drop the old annotations. They still work at v3.6.2 and win a tie against aws-load-balancer-attributes, except that access-log-enabled \"false\" is ignored rather than winning, so this is clean-up, not an upgrade blocker.",
+    "remediation": "Move the settings into service.beta.kubernetes.io/aws-load-balancer-attributes (access_logs.s3.enabled, access_logs.s3.bucket, access_logs.s3.prefix, load_balancing.cross_zone.enabled — carry the CURRENT values over) and drop the old annotations. They still work at v3.7.1 and win a tie against aws-load-balancer-attributes, except that access-log-enabled \"false\" is ignored rather than winning, so this is clean-up, not an upgrade blocker.",
     "gate": {
       "kind": "SPEC_FIELD_PRESENT",
       "objectKind": "Service",
@@ -154,7 +154,7 @@
       "reason": "checked for the four deprecated attribute annotations on an unclassed aws-load-balancer-type external | nlb-ip Service — one the controller owns"
     },
     "quote": "the following annotations are deprecated in v2.3.0 release in favor of service.beta.kubernetes.io/aws-load-balancer-attributes",
-    "remediation": "Move the settings into service.beta.kubernetes.io/aws-load-balancer-attributes (access_logs.s3.enabled, access_logs.s3.bucket, access_logs.s3.prefix, load_balancing.cross_zone.enabled — carry the CURRENT values over) and drop the old annotations. They still work at v3.6.2 and win a tie against aws-load-balancer-attributes, except that access-log-enabled \"false\" is ignored rather than winning, so this is clean-up, not an upgrade blocker.",
+    "remediation": "Move the settings into service.beta.kubernetes.io/aws-load-balancer-attributes (access_logs.s3.enabled, access_logs.s3.bucket, access_logs.s3.prefix, load_balancing.cross_zone.enabled — carry the CURRENT values over) and drop the old annotations. They still work at v3.7.1 and win a tie against aws-load-balancer-attributes, except that access-log-enabled \"false\" is ignored rather than winning, so this is clean-up, not an upgrade blocker.",
     "gate": {
       "kind": "ANNOTATION_KEY_PRESENT",
       "objectKind": "Service",

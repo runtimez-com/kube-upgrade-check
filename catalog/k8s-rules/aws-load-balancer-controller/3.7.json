@@ -1,0 +1,71 @@
+[
+  {
+    "ruleId": "rtz-aws-load-balancer-controller-3.7-skip-3-7-0-alb-mtls-listeners",
+    "severity": "MEDIUM",
+    "title": "v3.7.0 cannot create or update ALB mTLS listeners when EnhancedDefaultBehavior is on (always on for ALB Gateways) — go to v3.7.1, never v3.7.0",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the breakage needs the target to be exactly v3.7.0 AND an ALB mTLS listener reconciled with EnhancedDefaultBehavior on (off by default for Ingress and Service, on by default for the Gateway controllers); the feature-gate state and the gateway.k8s.aws mTLS configuration are not judged, so the hint names the Ingresses that ask for ALB mTLS and the command prints the controller's flags"
+    },
+    "quote": "**This release contains a known issue. The load balancer controller fails to create and update ALB mTLS listeners when enhanced default backend is enabled. Upgrade to v3.7.1 or higher to fix it.**",
+    "remediation": "Upgrade to v3.7.1 or later — never pin v3.7.0. On v3.7.0 every ALB whose listener uses mutual authentication stops reconciling (existing listeners keep serving, but no change reaches them) when EnhancedDefaultBehavior is enabled: always for ALB Gateways (LoadBalancerConfiguration listenerConfigurations[].mutualAuthentication), and for Ingresses only when --feature-gates sets EnhancedDefaultBehavior=true.",
+    "scope": {
+      "kind": "ANNOTATION_KEY_PRESENT",
+      "objectKind": "Ingress",
+      "target": "alb.ingress.kubernetes.io/mutual-authentication"
+    },
+    "verifyCommand": "kubectl get ingress -A -o json | jq -r '.items[] | select(.metadata.annotations[\"alb.ingress.kubernetes.io/mutual-authentication\"] != null) | \"Ingress \\(.metadata.namespace)/\\(.metadata.name) mutual-authentication=\\(.metadata.annotations[\"alb.ingress.kubernetes.io/mutual-authentication\"])\"'; kubectl get deploy -A -o json | jq -r '.items[] | select(.spec.template.spec.containers[]?.image? // \"\" | test(\"aws-load-balancer-controller\")) | \"\\(.metadata.namespace)/\\(.metadata.name) \\(.spec.template.spec.containers[0].image) args=\\(.spec.template.spec.containers[0].args // [] | join(\" \"))\"'  # the controller Deployment, its image tag and every flag it runs with (EnhancedDefaultBehavior=true in --feature-gates exposes these Ingresses on v3.7.0)",
+    "coversNotes": [
+      "v3.7.0: Details: PR #4981",
+      "v3.7.1 (): This patch release fixes issue #4981 in release 3.7.0 where the LBC fails to create a",
+      "configurations.md › Feature Gates › | EnhancedDefaultBehavior | string | false | Enable this fea"
+    ],
+    "introducedIn": [
+      "3.7.0"
+    ]
+  },
+  {
+    "ruleId": "rtz-aws-load-balancer-controller-3.7-iam-validate-sg-quotas",
+    "severity": "MEDIUM",
+    "title": "Reference IAM policy gains ec2:ValidateSecurityGroupQuotasForInterface — load balancer creation and security-group changes now validate security-group quotas",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "IAM lives in AWS; the hint names the controller Deployment whose role to simulate"
+    },
+    "quote": "This release adds a new EC2 IAM permission (`ec2:ValidateSecurityGroupQuotasForInterface`) to the IAM policy. This permission is needed for load balancer creation and security group modification which now validate security group quota limits.",
+    "remediation": "Add ec2:ValidateSecurityGroupQuotasForInterface to the controller's IAM policy (the v3.7.0 docs/install/iam_policy.json, or the partition file you use) before upgrading. The check runs inside Elastic Load Balancing on the controller's credentials — the change (#4953) touches only the policy files and the controller code never names the action — so a role without it can fail CreateLoadBalancer and security-group updates with AccessDenied. Load balancers that already exist keep serving.",
+    "scope": {
+      "kind": "IMAGE_REPOSITORY_PRESENT",
+      "objectKind": "Deployment",
+      "target": "eks/aws-load-balancer-controller"
+    },
+    "verifyCommand": "SA=$(kubectl get deploy -A -o json | jq -r '.items[] | select(.spec.template.spec.containers[]?.image? // \"\" | test(\"aws-load-balancer-controller\")) | \"\\(.metadata.namespace) \\(.spec.template.spec.serviceAccountName)\"' | head -1); ROLE=$(kubectl get sa -n ${SA% *} ${SA##* } -o jsonpath='{.metadata.annotations.eks\\.amazonaws\\.com/role-arn}'); aws iam simulate-principal-policy --policy-source-arn \"$ROLE\" --action-names ec2:ValidateSecurityGroupQuotasForInterface --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text  # every row must read allowed; implicitDeny means the controller's IAM policy predates this release (Pod Identity: read the association's role with aws eks list-pod-identity-associations --cluster-name ... --namespace ... --service-account ...)",
+    "coversNotes": [
+      "IAM policy: new action — \"ec2:ValidateSecurityGroupQuotasForInterface\""
+    ]
+  },
+  {
+    "ruleId": "rtz-aws-load-balancer-controller-3.7-apply-latest-crds-3-7",
+    "severity": "LOW",
+    "title": "v3.7.0 updates the AWS-vended CRDs (TargetGroupBinding GENEVE protocol, ALB Gateway mTLS identity filters) — apply them by hand under Helm (Gateway API stays at v1.6.0)",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "both schema changes are nested — GENEVE added to the TargetGroupBinding targetGroupProtocol enum, clientCertificateIdentityFilters under the LoadBalancerConfiguration listener mutualAuthentication — and the agent projects only top-level CRD spec field names (crdSpecFields[]), so a CRD that was not re-applied reads the same as one that was; the hint names the two CRDs"
+    },
+    "quote": "This release updates both CRDS. Apply the latest AWS-vended CRD definitions.",
+    "remediation": "Run kubectl apply -k \"github.com/aws/eks-charts/stable/aws-load-balancer-controller/crds?ref=master\" and config/crd/gateway/gateway-crds.yaml before upgrading when installed with helm (Helm never upgrades CRDs). Until then a TargetGroupBinding with targetGroupProtocol GENEVE and an ALB Gateway mTLS listener with clientCertificateIdentityFilters are refused by the API server; nothing that worked on 3.6 breaks. v3.7.1 needs no further CRD change.",
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "CustomResourceDefinition",
+      "target": "group",
+      "value": "^(elbv2|gateway)\\.k8s\\.aws$",
+      "objectName": "^(targetgroupbindings\\.elbv2\\.k8s\\.aws|loadbalancerconfigurations\\.gateway\\.k8s\\.aws)$"
+    },
+    "verifyCommand": "kubectl get crd targetgroupbindings.elbv2.k8s.aws -o json | jq -r '(.spec.versions[] | select(.storage) | .schema.openAPIV3Schema.properties.spec.properties.targetGroupProtocol.enum // []) as $e | \"targetgroupbindings targetGroupProtocol enum=\\($e | join(\",\")) geneve=\\($e | index(\"GENEVE\") != null)\"'  # geneve=false means the v3.7 CRDs were not applied",
+    "coversNotes": [
+      "v3.7.0: There is no Gateway API graduation in this release -- the controller remains built again",
+      "v3.7.0: kubectl apply -k \"github.com/aws/eks-charts/stable/aws-load-balancer-controller/crds?ref",
+      "v3.7.0: kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/aws-load-balancer-con"
+    ]
+  }
+]

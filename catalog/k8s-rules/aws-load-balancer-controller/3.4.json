@@ -60,5 +60,32 @@
       "value": "^(elbv2|gateway)\\.k8s\\.aws$"
     },
     "verifyCommand": "kubectl get crd ingressclassparams.elbv2.k8s.aws -o json | jq -r '[.spec.versions[] | select(.served) | .name] as $v | (.spec.versions[] | select(.storage) | .schema.openAPIV3Schema.properties.spec.properties // {} | keys) as $k | \"served=\\($v | join(\",\")) spec fields=\\($k | join(\",\"))\"'  # the installed CRD schema; nothing new absent from the field list means the CRDs were not re-applied for this release"
+  },
+  {
+    "ruleId": "rtz-aws-load-balancer-controller-3.4-grpc-route-hijack-3-4-1",
+    "severity": "LOW",
+    "title": "v3.4.1 lets a catch-all HTTPRoute from another namespace take gRPC traffic on a shared ALB Gateway listener — never land on 3.4.1",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "exposure needs a listener with allowedRoutes.namespaces.from All serving an HTTPRoute and a GRPCRoute on one hostname, and only while 3.4.1 itself runs; the projection carries neither Gateway listeners nor per-listener hostnames, so the hint names the routes on LBC ALB Gateways (parents[].controllerName gateway.k8s.aws/alb) and the command prints each ALB Gateway listener's allowedRoutes"
+    },
+    "quote": "A cross-kind route precedence vulnerability allows a namespace-scoped user to hijack gRPC traffic on shared Gateways by creating a catch-all HTTPRoute. This affects configurations where `AllowedRoutes.Namespaces.From: All` is used with both HTTPRoute and GRPCRoute on the same listener with the same hostname",
+    "remediation": "Upgrade straight to v3.4.2 or later — never pin 3.4.1. If a cluster must sit on 3.4.1, set allowedRoutes.namespaces.from to Same (or a restrictive selector) on every ALB Gateway listener that serves both HTTPRoutes and GRPCRoutes.",
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "HTTPRoute|GRPCRoute",
+      "target": "parents[].controllerName",
+      "value": "^gateway\\.k8s\\.aws/alb$"
+    },
+    "verifyCommand": "kubectl get gatewayclasses,gateways -A -o json 2>/dev/null | jq -r '.items as $i | [$i[] | select(.kind == \"GatewayClass\" and .spec.controllerName == \"gateway.k8s.aws/alb\") | .metadata.name] as $c | [$i[] | select(.kind == \"Gateway\" and (.spec.gatewayClassName | IN($c[]))) | .metadata.namespace + \"/\" + .metadata.name] as $g | $i[] | select(.kind == \"Gateway\") | select((.metadata.namespace + \"/\" + .metadata.name) | IN($g[])) | .metadata.namespace as $ns | .metadata.name as $n | .spec.listeners[]? | \"Gateway \\($ns)/\\($n) listener=\\(.name) hostname=\\(.hostname // \"*\") allowedRoutes.from=\\(.allowedRoutes.namespaces.from // \"Same\")\"'  # an ALB Gateway listener reading allowedRoutes.from=All that serves HTTPRoutes and GRPCRoutes on one hostname is the shape v3.4.1 exposes",
+    "coversNotes": [
+      "v3.4.1: Security Notice: This release contains a known vulnerability. Please upgrade to v3.4.2 o",
+      "v3.4.1: Fix: Upgrade to v3.4.2",
+      "v3.4.1: Workaround: Restrict AllowedRoutes.Namespaces.From to Same or use a restrictive namespac",
+      "v3.4.1: Details: PR #4818"
+    ],
+    "introducedIn": [
+      "3.4.1"
+    ]
   }
 ]

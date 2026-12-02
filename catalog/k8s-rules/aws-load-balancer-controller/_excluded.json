@@ -106,6 +106,11 @@
   },
   {
     "version": "2.17",
+    "note": "v2.17.0: Helm Chart 1.17.0 includes duplicated CRD globalaccelerators, causing kustomize render",
+    "reason": "a render-time failure of chart 1.17.0 under kustomize only (helm install renders fine), fixed in v2.17.1 (#4518): it fails before anything reaches the cluster, so there is no cluster state to check"
+  },
+  {
+    "version": "2.17",
     "note": "gateway.md › QUIC Protocol Support › IP target type (instance target type not supported)",
     "reason": "documentation of an existing default / precedence rule / limitation restated or reworded on this branch; it describes how a feature behaves, not a change an upgrade introduces (the version-specific lines are rules)"
   },
@@ -528,6 +533,11 @@
     "version": "3.6",
     "note": "v3.6.1 (Networking): Treat InvalidGroup.NotFound as success when releasing the auto-generated ba",
     "reason": "fix: InvalidGroup.NotFound tolerated on cleanup; nothing to prepare"
+  },
+  {
+    "version": "3.6",
+    "note": "v3.6.3 (Helm chart): Add matchConditions support to the Service webhook so it only fires for the",
+    "reason": "optional chart value serviceMutatorWebhookConfig.matchConditions (default [] renders none): the Service mutator only narrows when it is set, and the suggested condition still matches every LoadBalancer Service; nothing changes on upgrade"
   },
   {
     "version": "3.6",
