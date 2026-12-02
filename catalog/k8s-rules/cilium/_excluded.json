@@ -330,6 +330,11 @@
     "reason": "plain Docker mode (no Kubernetes)"
   },
   {
+    "version": "1.18",
+    "note": "General: Egress policy rules that combine `toServices`",
+    "reason": "covered by `rtz-cilium-1.20-egress-toservices-toports-unresolved-denied`, whose introducedIn ['1.18.17', '1.19.11', '1.20.5'] carries this line's patch — one rule per change, so a hop from any line selects it once (a copy filed here with only this line's patch would also be selected for a hop onto a newer line's patch that predates the backport, e.g. 1.18.10 -> 1.19.10)."
+  },
+  {
     "version": "1.19",
     "note": "Action Required: If you are using Network Policies or Cluster",
     "reason": "section intro (\"read the notes below\"), not a change"
@@ -383,6 +388,11 @@
     "version": "1.19",
     "note": "Changes to Features / Removed Options: The following options were previously deprecated",
     "reason": "section intro (\"read the notes below\"), not a change"
+  },
+  {
+    "version": "1.19",
+    "note": "Action Required / Network Policy: Egress policy rules that combine `toServices`",
+    "reason": "covered by `rtz-cilium-1.20-egress-toservices-toports-unresolved-denied`, whose introducedIn ['1.18.17', '1.19.11', '1.20.5'] carries this line's patch — one rule per change, so a hop from any line selects it once (a copy filed here with only this line's patch would also be selected for a hop onto a newer line's patch that predates the backport, e.g. 1.18.10 -> 1.19.10)."
   },
   {
     "version": "1.19",
