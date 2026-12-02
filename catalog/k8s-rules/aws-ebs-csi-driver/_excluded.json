@@ -1093,5 +1093,15 @@
   "version": "1.68",
   "note": "CVE-2026-108472 (High) in xfsprogs",
   "reason": "security patch release (CVE fixes in the driver or sidecar images); the upgrade itself is the action (v1.68.1 also lists glibc and Go net/http CVEs; no upgrade-immediately note, unlike CVE-2026-111943)"
+ },
+ {
+  "version": "1.69",
+  "note": "Add TRIM support: trimOnAttach StorageClass and VolumeAttributesClass parameter, periodic",
+  "reason": "additive: a new option/feature/metric/StorageClass parameter that nothing breaks by not using — trimOnAttach is opt-in; the periodic fstrim is ON by default (--fstrim-interval default 24h: pkg/driver/constants.go DefaultFstrimInterval and the docs/options.md default column) on Linux nodes when --csi-mount-point-prefix is set (the chart and kustomize set it), but it runs `fstrim --quiet-unsupported`, a no-op unless EBS advertised TRIM at attach. TrimOnAttach is disabled by default on io1/io2/gp2/gp3/sc1/st1/standard and enabled by default on gp3a/io2a (docs/trim.md), so existing io1/io2/gp2/gp3/HDD volumes are not trimmed. gp3a/io2a volumes already in use (a v1.68 driver passes those types to EC2 unchecked, and static PVs can name them) start being trimmed once a day after the upgrade: TRIM spends provisioned IOPS and can run long on fragmented free space (docs/trim.md); nothing fails, and --fstrim-interval=0s (node.fstrimInterval) turns it off"
+ },
+ {
+  "version": "1.69",
+  "note": "Add support for creating and failing over EBS Multi-AZ Volumes via the configurationType",
+  "reason": "additive: a new option/feature/metric/StorageClass parameter that nothing breaks by not using (opt-in configurationType: multi-az-1; it needs ec2:GetAwsNetworkPerformanceData and ec2:FailoverVolumes, which docs/install.md@v1.69.0 says the AWS managed policies do not grant yet — reported at PR time by wrs-addon-aws-ebs-csi-driver-storageclass-multi-az-iam)"
  }
 ]
