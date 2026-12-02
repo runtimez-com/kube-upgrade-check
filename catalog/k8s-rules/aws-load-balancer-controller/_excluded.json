@@ -107,7 +107,7 @@
   {
     "version": "2.17",
     "note": "v2.17.0: Helm Chart 1.17.0 includes duplicated CRD globalaccelerators, causing kustomize render",
-    "reason": "a render-time failure of chart 1.17.0 under kustomize only (helm install renders fine), fixed in v2.17.1 (#4518): it fails before anything reaches the cluster, so there is no cluster state to check"
+    "reason": "a render-time failure of chart 1.17.0 under kustomize (crds/kustomization.yaml lists crds.yaml and aga-crds.yaml, both carrying globalaccelerators.aga.k8s.aws), fixed in v2.17.1 (#4518): it fails before anything reaches the cluster, so there is no cluster state to check"
   },
   {
     "version": "2.17",
