@@ -3,8 +3,10 @@ package cli
 import (
 	"fmt"
 	"io"
+	"net/url"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -40,6 +42,7 @@ func newCatalogListCmd() *cobra.Command {
 			out.printf("Node runtime                  %d rules\n", len(cat.NodeRuntime))
 			out.printf("Advisories                    %d rules\n", len(cat.Advisories))
 			out.printf("Adoption suggestions          %d rules\n", len(cat.AdoptionRules))
+			out.printf("End-of-life products          %d\n", len(cat.Lifecycles))
 			out.printf("\nAdd-ons (%d)\n", len(cat.Addons))
 			for _, a := range cat.Addons {
 				windows := fmt.Sprintf("%d support windows", len(a.SupportWindows))
@@ -89,10 +92,10 @@ fires.`,
 			}
 			out.printf("Catalog OK: %d API rules, %d config breakers, %d volume plugins, "+
 				"%d node runtime, %d advisories, %d add-ons, %d adoption suggestions, "+
-				"%d release-note rules (%d detectable)\n",
+				"%d release-note rules (%d detectable), %d end-of-life products\n",
 				len(cat.DeprecationRules), len(cat.ConfigBreakers), len(cat.VolumePlugins),
 				len(cat.NodeRuntime), len(cat.Advisories), len(cat.Addons), len(cat.AdoptionRules),
-				len(cat.GeneratedRules), detectable)
+				len(cat.GeneratedRules), detectable, len(cat.Lifecycles))
 			return out.err
 		},
 	}
@@ -201,8 +204,64 @@ func validate(cat *catalog.Catalog) []string {
 		}
 	}
 
+	validateLifecycles(cat.Lifecycles, note)
+
 	sort.Strings(problems)
 	return problems
+}
+
+// validateLifecycles checks the end-of-life catalog. Its findings carry no rule prose to check,
+// only a date, so the date and where it came from are the whole of what a reader can verify: a
+// product with no source, no check date or an unparseable end of life is rejected outright.
+func validateLifecycles(products []catalog.LifecycleProduct, note func(string, ...any)) {
+	seenID := map[string]bool{}
+	for _, p := range products {
+		if seenID[p.ID] {
+			note("lifecycle %s: duplicate id", p.ID)
+		}
+		seenID[p.ID] = true
+		if strings.TrimSpace(p.Name) == "" {
+			note("lifecycle %s: no name, so a finding would have nothing to call the product", p.ID)
+		}
+		if u, err := url.Parse(strings.TrimSpace(p.Source)); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			note("lifecycle %s: no source URL, so its dates cannot be checked", p.ID)
+		}
+		if strings.TrimSpace(p.CheckedAt) == "" {
+			note("lifecycle %s: no checkedAt, so a stale date cannot be told from a current one", p.ID)
+		} else if _, err := time.Parse(time.DateOnly, p.CheckedAt); err != nil {
+			note("lifecycle %s: checkedAt %q does not parse as YYYY-MM-DD", p.ID, p.CheckedAt)
+		}
+		patterns := 0
+		for _, pat := range p.ImagePatterns {
+			if strings.TrimSpace(pat) != "" {
+				patterns++
+			}
+		}
+		if patterns == 0 {
+			note("lifecycle %s: no imagePatterns, so it can never match an image", p.ID)
+		}
+		if len(p.Cycles) == 0 {
+			note("lifecycle %s: no cycles, so every match would be \"could not tell\"", p.ID)
+		}
+		seenCycle := map[string]bool{}
+		for _, c := range p.Cycles {
+			if strings.TrimSpace(c.Cycle) == "" {
+				note("lifecycle %s: a cycle has no name", p.ID)
+				continue
+			}
+			if seenCycle[c.Cycle] {
+				note("lifecycle %s: cycle %q is listed twice", p.ID, c.Cycle)
+			}
+			seenCycle[c.Cycle] = true
+			// An absent date means "not announced yet". A present one that does not parse would
+			// otherwise be silently read as "not announced", which is reporting fine by accident.
+			if c.EOL != "" {
+				if _, err := time.Parse(time.DateOnly, c.EOL); err != nil {
+					note("lifecycle %s: cycle %s eol %q does not parse as YYYY-MM-DD", p.ID, c.Cycle, c.EOL)
+				}
+			}
+		}
+	}
 }
 
 // lineWriter keeps the command bodies free of error plumbing for what is a sequence of prints
