@@ -76,6 +76,7 @@ In CI, gate on severity:
 
 ```bash
 kube-upgrade-check --target 1.34 --fail-on high
+kube-upgrade-check --target 1.34 --fail-on high --no-eol   # gate on the upgrade only
 ```
 
 Exit codes are a contract:
@@ -203,6 +204,48 @@ A resource type the target no longer serves, or one the API server answers rathe
 such as `SubjectAccessReview`, cannot hold objects at all. Those are reported as not applicable
 rather than as gaps, so the list above stays short enough to act on.
 
+## End of life
+
+The same scan also answers a second question: which runtimes and data services in this cluster
+are past, or close to, their end of life? PostgreSQL 14, Node.js 22 or Redis 6.2 inside a container
+image stop getting security fixes on a published date. That date is in the image tag, not the
+cluster version, so no upgrade plan shows it.
+
+```
+  END OF LIFE (3)
+    PAST   PostgreSQL 14  StatefulSet/db/orders-pg        ended 2026-11-12
+    180d   Node.js 22     Deployment/api/gateway +1 more  ends 2027-04-30
+    ??     Redis          Deployment/api/worker           version unknown
+           the image uses the "latest" tag, which does not name a version
+           source: endoflife.date, checked 2026-12-13
+```
+
+**What it checks.** Every container and init container image of every Deployment, StatefulSet
+and DaemonSet. The image's repository is matched against 22 products: Node.js, Python, Java
+(Eclipse Temurin, Amazon Corretto, OpenJDK), Go, Ruby, PHP, .NET, PostgreSQL, MySQL, MariaDB,
+Redis, Valkey, MongoDB, Elasticsearch, OpenSearch, ClickHouse, Kafka, RabbitMQ, Memcached and
+Cassandra. The match works with or without a registry prefix and for Bitnami images. The release
+cycle comes from the tag: `postgres:14.11-alpine` is PostgreSQL 14. A cycle past its end of life is
+HIGH, within 30 days MEDIUM, and within 180 days LOW. Later than that is not reported. A product
+whose version cannot be read from the tag (`latest`, no tag, a digest only, or a tag that is not a
+version) is listed as unknown, never as fine.
+
+**What it cannot see.** CronJobs, Jobs and bare pods are not checked. Images your team builds
+(`registry.example.com/team/api:3f9a2c1`) match no product. The runtime they carry is set by the
+base image in their Dockerfile, which the cluster does not record. The report counts these under
+COULD NOT SEE.
+
+**Where the dates come from.** [endoflife.date](https://endoflife.date), copied into
+[`catalog/lifecycle/`](catalog/lifecycle/) and shipped inside the binary. A scan makes no network
+call for them. Every date in the report carries its source URL and the day it was last checked.
+Past 180 days the report says the dates may be stale. `scripts/refresh-lifecycle.py` refreshes
+the files.
+
+**What it does not change.** End-of-life findings never move the upgrade risk score. They do
+count toward `--fail-on`, so `--fail-on high` exits 4 when an image is past its end of life. Pass
+`--no-eol` to turn the check off, for a CI job that gates only the upgrade. `-o json` and `-o yaml`
+include each finding, one per workload, with an `endOfLife` block.
+
 ## The catalog
 
 Every rule is data, in [`catalog/`](catalog/). Adding an add-on is a JSON file and no Go code.
@@ -235,7 +278,8 @@ kube-upgrade-check catalog validate    # check your edit before opening a pull r
 ```
 
 Validation fails if a rule names a check nobody implemented, if a finding has no vendor quote or
-source URL, or if an add-on has no version anchor. The feature-gate and removed-API rules are
+source URL, if an add-on has no version anchor, or if a lifecycle file has no source URL, no
+`checkedAt`, no image patterns or an end-of-life date that does not parse. The feature-gate and removed-API rules are
 additionally checked in CI against ground truth generated from the Kubernetes source, not from
 release notes.
 
