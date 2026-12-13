@@ -1,0 +1,22 @@
+{
+  "id": "opensearch",
+  "name": "OpenSearch",
+  "imagePatterns": [
+    "opensearchproject/opensearch",
+    "bitnami/opensearch"
+  ],
+  "cycles": [
+    {
+      "cycle": "3"
+    },
+    {
+      "cycle": "2"
+    },
+    {
+      "cycle": "1",
+      "eol": "2025-05-06"
+    }
+  ],
+  "source": "https://endoflife.date/opensearch",
+  "checkedAt": "2026-12-13"
+}

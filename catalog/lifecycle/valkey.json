@@ -1,0 +1,37 @@
+{
+  "id": "valkey",
+  "name": "Valkey",
+  "imagePatterns": [
+    "valkey/valkey",
+    "bitnami/valkey",
+    "bitnami/valkey-cluster"
+  ],
+  "cycles": [
+    {
+      "cycle": "9.2",
+      "eol": "2031-11-19"
+    },
+    {
+      "cycle": "9.1",
+      "eol": "2031-05-19"
+    },
+    {
+      "cycle": "9.0",
+      "eol": "2028-10-21"
+    },
+    {
+      "cycle": "8.1",
+      "eol": "2030-03-31"
+    },
+    {
+      "cycle": "8.0",
+      "eol": "2027-09-15"
+    },
+    {
+      "cycle": "7.2",
+      "eol": "2029-04-16"
+    }
+  ],
+  "source": "https://endoflife.date/valkey",
+  "checkedAt": "2026-12-13"
+}

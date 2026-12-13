@@ -1,0 +1,29 @@
+{
+  "id": "cassandra",
+  "name": "Apache Cassandra",
+  "imagePatterns": [
+    "cassandra",
+    "bitnami/cassandra"
+  ],
+  "cycles": [
+    {
+      "cycle": "5.0"
+    },
+    {
+      "cycle": "4.1"
+    },
+    {
+      "cycle": "4.0"
+    },
+    {
+      "cycle": "3.11",
+      "eol": "2024-09-05"
+    },
+    {
+      "cycle": "3.0",
+      "eol": "2024-09-05"
+    }
+  ],
+  "source": "https://endoflife.date/apache-cassandra",
+  "checkedAt": "2026-12-13"
+}
