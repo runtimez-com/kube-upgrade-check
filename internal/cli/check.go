@@ -13,6 +13,7 @@ import (
 	"github.com/runtimez-com/kube-upgrade-check/internal/eval/addons"
 	"github.com/runtimez-com/kube-upgrade-check/internal/eval/advisory"
 	"github.com/runtimez-com/kube-upgrade-check/internal/eval/configbreaker"
+	"github.com/runtimez-com/kube-upgrade-check/internal/eval/endoflife"
 	"github.com/runtimez-com/kube-upgrade-check/internal/eval/generated"
 	"github.com/runtimez-com/kube-upgrade-check/internal/eval/noderuntime"
 	"github.com/runtimez-com/kube-upgrade-check/internal/eval/plugins"
@@ -36,6 +37,7 @@ type checkOptions struct {
 	catalogDir string
 	timeout    time.Duration
 	strict     bool
+	noEOL      bool
 }
 
 func newCheckCmd() *cobra.Command {
@@ -55,6 +57,7 @@ func newCheckCmd() *cobra.Command {
 	flags.StringVar(&opts.catalogDir, "catalog-dir", "", "read rule catalogs from this directory instead of the embedded copy")
 	flags.DurationVar(&opts.timeout, "timeout", cluster.DefaultTimeout, "give up on the cluster after this long")
 	flags.BoolVar(&opts.strict, "strict", false, "treat anything that could not be checked as a failure, for CI")
+	flags.BoolVar(&opts.noEOL, "no-eol", false, "skip the end-of-life check of runtimes and data services in container images")
 
 	return cmd
 }
@@ -131,7 +134,7 @@ func runCheck(cmd *cobra.Command, opts checkOptions) error {
 	evidence := source.Scan(ctx, client, cat, targetVersion)
 	inv.APIUsage = source.ToInventory(evidence.Usages)
 
-	result := assemble(inv, evidence, cat, currentVersion, targetVersion, time.Now())
+	result := assemble(inv, evidence, cat, currentVersion, targetVersion, time.Now(), !opts.noEOL)
 	result.ToolVersion = version.String()
 
 	printer := &render.Printer{Out: cmd.OutOrStdout(), Format: format}
@@ -174,8 +177,11 @@ func runCheck(cmd *cobra.Command, opts checkOptions) error {
 }
 
 // assemble runs every evaluator and folds the results into one report.
+//
+// withEOL adds the end-of-life check. It reads only the workloads already collected and the
+// lifecycle catalog embedded in the binary, so it costs no extra cluster call and no network.
 func assemble(inv *inventory.Inventory, evidence source.Result, cat *catalog.Catalog,
-	currentVersion, targetVersion string, now time.Time) report.Result {
+	currentVersion, targetVersion string, now time.Time, withEOL bool) report.Result {
 
 	var findings []report.Finding
 	var coverage []report.Coverage
@@ -218,6 +224,15 @@ func assemble(inv *inventory.Inventory, evidence source.Result, cat *catalog.Cat
 	findings = append(findings, genFindings...)
 	coverage = append(coverage, genCoverage...)
 
+	// End-of-life findings join the list so --fail-on and -o json see them like any other, and
+	// score.Compute leaves them out, so they never move the upgrade risk.
+	var eolSummary *report.EOLSummary
+	if withEOL {
+		eolResult := endoflife.Analyze(inv, cat.Lifecycles, now)
+		findings = append(findings, eolResult.Findings...)
+		eolSummary = &eolResult.Summary
+	}
+
 	report.Sort(findings)
 	scoreValue, level := score.Compute(findings)
 
@@ -234,6 +249,7 @@ func assemble(inv *inventory.Inventory, evidence source.Result, cat *catalog.Cat
 		Findings:                findings,
 		FindingCountsBySeverity: report.CountBySeverity(findings),
 		Addons:                  addonResult.Addons,
+		EndOfLife:               eolSummary,
 		Coverage:                coverage,
 		ScanStatus:              report.StatusFor(coverage),
 		CheckedAt:               now.UTC(),
