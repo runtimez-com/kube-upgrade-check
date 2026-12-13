@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
@@ -90,8 +91,9 @@ func (p *Printer) Print(result report.Result) error {
 
 // printHuman writes the terminal report.
 //
-// The order is what someone reading at speed needs: what breaks, then the add-ons, then what is
-// worth reading, then what could not be checked, then the deadline. The gaps sit above the
+// The order is what someone reading at speed needs: what breaks, then the add-ons, then what has
+// reached or is near its end of life, then what is worth reading, then what could not be checked,
+// then the deadline. The gaps sit above the
 // deadline rather than at the very bottom, because a reader who stops early should still have
 // seen them.
 func (p *Printer) printHuman(r report.Result) error {
@@ -105,6 +107,7 @@ func (p *Printer) printHuman(r report.Result) error {
 	breaks, advisories := split(r.Findings)
 	p.printBreaks(w, st, r, breaks)
 	p.printAddons(w, st, r)
+	p.printEndOfLife(w, st, r)
 	p.printAdvisories(w, st, advisories)
 	p.printGaps(w, st, r)
 	p.printFooter(w, st, r)
@@ -245,10 +248,15 @@ func (p *Printer) printAdvisories(w *errWriter, st style, advisories []report.Fi
 
 func (p *Printer) printGaps(w *errWriter, st style, r report.Result) {
 	gaps := groupGaps(unavailable(r.Coverage))
-	if len(gaps) == 0 {
+	eolGap := endOfLifeGap(r.EndOfLife)
+	if len(gaps) == 0 && eolGap == "" {
 		return
 	}
-	w.printf("  %s %s\n", st.heading("COULD NOT SEE"), st.dim("("+itoa(len(gaps))+")"))
+	count := len(gaps)
+	if eolGap != "" {
+		count++
+	}
+	w.printf("  %s %s\n", st.heading("COULD NOT SEE"), st.dim("("+itoa(count)+")"))
 	for _, g := range gaps {
 		header := g.source
 		if g.rulesSkipped > 0 {
@@ -262,6 +270,12 @@ func (p *Printer) printGaps(w *errWriter, st style, r report.Result) {
 		if g.verify != "" {
 			w.printf("      %s %s\n", st.dim("check:"), st.cyan(truncateCommand(g.verify, st.width-14)))
 		}
+	}
+	// The end-of-life check's limits are by design, not a failed collector, so they are a line
+	// here rather than a coverage row: they must never make a complete scan read as partial.
+	if eolGap != "" {
+		w.printf("    %s %s\n", st.dim("-"), "end of life")
+		w.printf("      %s\n", st.dim(st.wrap(eolGap, 6)))
 	}
 	w.newline()
 }
@@ -297,9 +311,12 @@ const productLink = "https://runtimez.io?utm_source=kube-upgrade-check"
 //
 // The "could not check" findings are dropped here rather than listed a second time: they are
 // already the subject of their own section, with the reason and the command to check by hand.
+//
+// End-of-life findings are dropped too: they answer a different question and have their own
+// section.
 func split(findings []report.Finding) (breaks, advisories []report.Finding) {
 	for _, f := range findings {
-		if strings.HasSuffix(f.RuleID, "-not-assessed") {
+		if strings.HasSuffix(f.RuleID, "-not-assessed") || f.Category == report.CategoryEOL {
 			continue
 		}
 		if f.EnforcementLevel == "advisory" || f.Severity == catalog.SeverityInfo {
@@ -478,4 +495,216 @@ func nameOr(value, whenEmpty string) string {
 		return whenEmpty
 	}
 	return value
+}
+
+// eolRow is one line of the END OF LIFE section: a product cycle and every workload running it.
+type eolRow struct {
+	window    string
+	product   string
+	date      string
+	daysLeft  int
+	reason    string
+	source    string
+	checkedAt string
+	stale     bool
+	findings  []report.Finding
+}
+
+// printEndOfLife lists runtimes and data services past, or close to, their end of life.
+//
+// The same cycle in many workloads is one row with a count, because "PostgreSQL 14 is past end
+// of life" is one decision however many StatefulSets carry it. Wide mode lists every workload
+// and image underneath; JSON keeps one finding per workload either way.
+func (p *Printer) printEndOfLife(w *errWriter, st style, r report.Result) {
+	rows := endOfLifeRows(r.Findings)
+	if len(rows) == 0 {
+		return
+	}
+	w.printf("  %s %s\n", st.heading("END OF LIFE"), st.dim("("+itoa(len(rows))+")"))
+
+	productWidth, resourceWidth := 0, 0
+	resources := make([]string, len(rows))
+	for i, row := range rows {
+		resources[i] = row.findings[0].ResourceName
+		if n := len(row.findings); n > 1 {
+			resources[i] += " +" + itoa(n-1) + " more"
+		}
+		productWidth = max(productWidth, len(row.product))
+		resourceWidth = max(resourceWidth, len(resources[i]))
+	}
+	// Four spaces, the six-wide window, a space: where the detail lines start.
+	const detailIndent = 4 + 6 + 1
+	for i, row := range rows {
+		w.printf("    %s %s  %s  %s\n", padVisible(eolBadge(st, row.window), 6),
+			pad(row.product, productWidth), pad(resources[i], resourceWidth), eolWhen(row))
+		if row.reason != "" {
+			w.printf("%s%s\n", strings.Repeat(" ", detailIndent), st.dim(st.wrap(row.reason, detailIndent)))
+		}
+		if p.Format == FormatWide {
+			for _, f := range row.findings {
+				images := ""
+				if f.EndOfLife != nil {
+					images = strings.Join(f.EndOfLife.Images, ", ")
+				}
+				w.printf("%s%s\n", strings.Repeat(" ", detailIndent),
+					st.dim(st.wrap(f.ResourceName+" runs "+images, detailIndent)))
+			}
+			w.printf("%s%s\n", strings.Repeat(" ", detailIndent), st.dim(row.source))
+		}
+	}
+
+	w.printf("%s%s\n", strings.Repeat(" ", detailIndent), st.dim(st.wrap(eolSources(rows), detailIndent)))
+	if stale := eolStale(rows); stale != "" {
+		w.printf("%s%s\n", strings.Repeat(" ", detailIndent), st.paint(ansiYellow, st.wrap(stale, detailIndent)))
+	}
+	w.newline()
+}
+
+// endOfLifeRows folds the eol findings into one row per product cycle, most urgent first.
+func endOfLifeRows(findings []report.Finding) []eolRow {
+	var rows []eolRow
+	index := map[string]int{}
+	for _, f := range findings {
+		if f.Category != report.CategoryEOL || f.EndOfLife == nil {
+			continue
+		}
+		e := f.EndOfLife
+		if i, ok := index[f.RuleID]; ok {
+			rows[i].findings = append(rows[i].findings, f)
+			continue
+		}
+		row := eolRow{
+			window: e.Window, product: e.ProductName, date: e.Date, reason: e.Reason,
+			source: f.SourceURL, checkedAt: e.CheckedAt, stale: e.Stale, findings: []report.Finding{f},
+		}
+		if e.Cycle != "" {
+			row.product += " " + e.Cycle
+		}
+		if e.DaysLeft != nil {
+			row.daysLeft = *e.DaysLeft
+		}
+		index[f.RuleID] = len(rows)
+		rows = append(rows, row)
+	}
+	order := map[string]int{
+		report.EOLWindowPast: 0, report.EOLWindow30d: 1, report.EOLWindow90d: 2,
+		report.EOLWindow180d: 3, report.EOLWindowUnknown: 4,
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		if order[rows[i].window] != order[rows[j].window] {
+			return order[rows[i].window] < order[rows[j].window]
+		}
+		if rows[i].daysLeft != rows[j].daysLeft {
+			return rows[i].daysLeft < rows[j].daysLeft
+		}
+		return rows[i].product < rows[j].product
+	})
+	for _, row := range rows {
+		sort.SliceStable(row.findings, func(i, j int) bool {
+			return row.findings[i].ResourceName < row.findings[j].ResourceName
+		})
+	}
+	return rows
+}
+
+// eolBadge spells the window out, so the row reads the same without colour.
+func eolBadge(st style, window string) string {
+	switch window {
+	case report.EOLWindowPast:
+		return st.red("PAST")
+	case report.EOLWindow30d:
+		return st.paint(ansiYellow, "30d")
+	case report.EOLWindow90d, report.EOLWindow180d:
+		return st.paint(ansiBlue, window)
+	default:
+		return st.paint(ansiYellow, "??")
+	}
+}
+
+func eolWhen(row eolRow) string {
+	switch {
+	case row.window == report.EOLWindowUnknown:
+		return "version unknown"
+	case row.window == report.EOLWindowPast:
+		return "ended " + row.date
+	default:
+		return "ends " + row.date
+	}
+}
+
+// eolSources names where the dates came from and when they were checked, one entry per distinct
+// pair, so no date in the section is unattributed.
+func eolSources(rows []eolRow) string {
+	seen := map[string]bool{}
+	var parts []string
+	for _, row := range rows {
+		host := row.source
+		if u, err := url.Parse(row.source); err == nil && u.Host != "" {
+			host = strings.TrimPrefix(u.Host, "www.")
+		}
+		part := host + ", checked " + nameOr(row.checkedAt, "never")
+		if !seen[part] {
+			seen[part] = true
+			parts = append(parts, part)
+		}
+	}
+	sort.Strings(parts)
+	return "source: " + strings.Join(parts, "; ")
+}
+
+// eolStale names the products whose dates were checked too long ago to rely on.
+func eolStale(rows []eolRow) string {
+	seen := map[string]bool{}
+	var names []string
+	for _, row := range rows {
+		if !row.stale {
+			continue
+		}
+		name := row.findings[0].EndOfLife.ProductName
+		if !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	sort.Strings(names)
+	return "The dates for " + strings.Join(names, ", ") + " were last checked more than 180 days " +
+		"before this scan and may be stale. Check the source before acting on them."
+}
+
+// endOfLifeGap is the COULD NOT SEE line for the end-of-life check, or empty when it did not run.
+func endOfLifeGap(s *report.EOLSummary) string {
+	if s == nil {
+		return ""
+	}
+	var parts []string
+	if s.Unavailable != "" {
+		parts = append(parts, upperFirst(s.Unavailable)+".")
+	}
+	if len(s.NotChecked) > 0 {
+		parts = append(parts, joinWords(s.NotChecked)+" were not checked for end of life.")
+	}
+	if s.UnmatchedImages > 0 {
+		parts = append(parts, fmt.Sprintf("%s matched no catalogued runtime or data service. For an "+
+			"image your team builds, the runtime it carries is set by the base image in its Dockerfile.",
+			pluralize(s.UnmatchedImages, "image")))
+	}
+	return strings.Join(parts, " ")
+}
+
+// joinWords writes a list as prose: "a", "a and b", "a, b and c".
+func joinWords(items []string) string {
+	if len(items) <= 1 {
+		return strings.Join(items, "")
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
+}
+
+func upperFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
