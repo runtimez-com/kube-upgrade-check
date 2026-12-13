@@ -70,7 +70,13 @@ kube-upgrade-check                     # current context, one minor up
 kube-upgrade-check --target 1.35       # a specific target
 kube-upgrade-check --context staging   # a specific kubeconfig context
 kube-upgrade-check -o json | jq .      # machine-readable
+kube-upgrade-check --html report.html  # also write a page to share
 ```
+
+`--html` writes the same report as one self-contained HTML page, alongside whatever `-o` prints.
+The page loads nothing (no script, stylesheet, font or image from anywhere), so it can be attached
+to a ticket or kept as a CI artifact and opened offline. It is written before `--fail-on` decides
+the exit code, so a failing job still has it.
 
 In CI, gate on severity:
 
@@ -244,7 +250,8 @@ the files.
 **What it does not change.** End-of-life findings never move the upgrade risk score. They do
 count toward `--fail-on`, so `--fail-on high` exits 4 when an image is past its end of life. Pass
 `--no-eol` to turn the check off, for a CI job that gates only the upgrade. `-o json` and `-o yaml`
-include each finding, one per workload, with an `endOfLife` block.
+include each finding, one per workload, with an `endOfLife` block, and the `--html` page has the
+same END OF LIFE section.
 
 ## The catalog
 

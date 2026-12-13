@@ -38,6 +38,7 @@ type checkOptions struct {
 	timeout    time.Duration
 	strict     bool
 	noEOL      bool
+	htmlFile   string
 }
 
 func newCheckCmd() *cobra.Command {
@@ -58,6 +59,7 @@ func newCheckCmd() *cobra.Command {
 	flags.DurationVar(&opts.timeout, "timeout", cluster.DefaultTimeout, "give up on the cluster after this long")
 	flags.BoolVar(&opts.strict, "strict", false, "treat anything that could not be checked as a failure, for CI")
 	flags.BoolVar(&opts.noEOL, "no-eol", false, "skip the end-of-life check of runtimes and data services in container images")
+	flags.StringVar(&opts.htmlFile, "html", "", "also write the report as a self-contained HTML page to this file")
 
 	return cmd
 }
@@ -140,6 +142,11 @@ func runCheck(cmd *cobra.Command, opts checkOptions) error {
 	printer := &render.Printer{Out: cmd.OutOrStdout(), Format: format}
 	if err := printer.Print(result); err != nil {
 		return err
+	}
+	if opts.htmlFile != "" {
+		if err := writeHTMLReport(opts.htmlFile, result); err != nil {
+			return err
+		}
 	}
 
 	severities := make([]catalog.Severity, 0, len(result.Findings))
@@ -254,6 +261,23 @@ func assemble(inv *inventory.Inventory, evidence source.Result, cat *catalog.Cat
 		ScanStatus:              report.StatusFor(coverage),
 		CheckedAt:               now.UTC(),
 	}
+}
+
+// writeHTMLReport writes the HTML page next to whatever -o printed. It is written before either
+// gate runs, so a CI job that fails on --fail-on still has the page to attach.
+func writeHTMLReport(path string, result report.Result) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return fmt.Errorf("could not write the HTML report: %w", err)
+	}
+	if err := render.WriteHTML(f, result); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("could not write the HTML report to %s: %w", path, err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("could not write the HTML report to %s: %w", path, err)
+	}
+	return nil
 }
 
 // collectorCoverage turns what each collector managed to read into report rows.

@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -132,5 +134,50 @@ func TestNoEOLFlagDefaultsOff(t *testing.T) {
 	flag := newCheckCmd().Flags().Lookup("no-eol")
 	if flag == nil || flag.DefValue != "false" {
 		t.Fatalf("want a --no-eol flag defaulting to false, got %+v", flag)
+	}
+}
+
+// --html writes the same scan as a page, with the END OF LIFE section, and --no-eol leaves it out.
+func TestHTMLReportCarriesEndOfLife(t *testing.T) {
+	dir := t.TempDir()
+
+	with := filepath.Join(dir, "with.html")
+	if err := writeHTMLReport(with, assembleEOL(t, true)); err != nil {
+		t.Fatal(err)
+	}
+	page, err := os.ReadFile(with)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`id="end-of-life"`, "PostgreSQL 14", "StatefulSet/db/orders-pg", "ended 2026-11-12"} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("HTML report missing %q", want)
+		}
+	}
+
+	without := filepath.Join(dir, "without.html")
+	if err := writeHTMLReport(without, assembleEOL(t, false)); err != nil {
+		t.Fatal(err)
+	}
+	page, err = os.ReadFile(without)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.ToLower(string(page)), "end of life") {
+		t.Error("--no-eol HTML report mentions end of life")
+	}
+}
+
+func TestHTMLReportUnwritablePath(t *testing.T) {
+	err := writeHTMLReport(filepath.Join(t.TempDir(), "missing", "report.html"), assembleEOL(t, true))
+	if err == nil || !strings.Contains(err.Error(), "could not write the HTML report") {
+		t.Errorf("want a plain error naming the HTML report, got %v", err)
+	}
+}
+
+func TestHTMLFlagDefaultsOff(t *testing.T) {
+	flag := newCheckCmd().Flags().Lookup("html")
+	if flag == nil || flag.DefValue != "" {
+		t.Fatalf("want an --html flag defaulting to empty, got %+v", flag)
 	}
 }
