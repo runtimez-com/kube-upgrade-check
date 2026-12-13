@@ -45,13 +45,15 @@ func LevelFor(score int) string {
 //     10, however many advisories there are — otherwise a long list of things worth reading
 //     would read as a crisis.
 func Compute(findings []report.Finding) (int, string) {
-	if len(findings) == 0 {
-		return 0, LevelLow
-	}
-
 	sum := 0
 	worst := 0
 	for _, f := range findings {
+		// End-of-life findings answer "what in this cluster no longer gets security fixes", not
+		// "what does this upgrade break". A past-EOL database is HIGH, and letting it through
+		// would floor an otherwise clean upgrade at 61.
+		if f.Category == report.CategoryEOL {
+			continue
+		}
 		if f.ScoreImpact > 0 {
 			sum += f.ScoreImpact
 		}

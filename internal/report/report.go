@@ -53,6 +53,59 @@ type Finding struct {
 	// RuleSource names the rule set a release-note finding came from ("kubernetes", or an
 	// add-on id such as "coredns"), so a reader can tell a Kubernetes note from an add-on's.
 	RuleSource string `json:"ruleSource,omitempty"`
+
+	// EndOfLife is set only on category "eol" findings: the runtime or data service, its release
+	// cycle and the date it stops getting security fixes.
+	EndOfLife *EndOfLife `json:"endOfLife,omitempty"`
+}
+
+// CategoryEOL marks a finding about a runtime or data service past, or close to, its end of
+// life. These answer a different question from the upgrade findings and never move the score.
+const CategoryEOL = "eol"
+
+// EOL windows, measured from the scan time. Unknown is a product whose version could not be read.
+const (
+	EOLWindowPast    = "past"
+	EOLWindow30d     = "30d"
+	EOLWindow90d     = "90d"
+	EOLWindow180d    = "180d"
+	EOLWindowUnknown = "unknown"
+)
+
+// EndOfLife is what an "eol" finding is about.
+type EndOfLife struct {
+	Product     string `json:"product"`
+	ProductName string `json:"productName"`
+	Cycle       string `json:"cycle,omitempty"`
+	// Date is the cycle's end of life, YYYY-MM-DD. DaysLeft is counted from the scan time and is
+	// zero or negative once it has passed.
+	Date     string `json:"date,omitempty"`
+	DaysLeft *int   `json:"daysLeft,omitempty"`
+	Window   string `json:"window"`
+	// Images are the references in this workload that carry the product.
+	Images []string `json:"images"`
+	// Reason says why the version could not be told, when Window is unknown.
+	Reason string `json:"reason,omitempty"`
+	// CheckedAt is when the date was last checked against its source (the finding's SourceURL).
+	// Stale is set when that was more than 180 days before the scan.
+	CheckedAt string `json:"checkedAt"`
+	Stale     bool   `json:"stale,omitempty"`
+}
+
+// EOLSummary is what the end-of-life check covered and what it could not see. It is reported
+// apart from Coverage on purpose: its limits are by design, not a check that failed, so they must
+// never turn a complete scan partial or trip --strict.
+type EOLSummary struct {
+	// ImagesChecked counts distinct image references across Deployments, StatefulSets and
+	// DaemonSets, init containers included.
+	ImagesChecked int `json:"imagesChecked"`
+	// UnmatchedImages counts the ones that are no catalogued runtime or data service, usually
+	// images a team builds itself, whose runtime is set by the base image in their Dockerfile.
+	UnmatchedImages int `json:"unmatchedImages"`
+	// NotChecked names the workload kinds this check does not read.
+	NotChecked []string `json:"notChecked"`
+	// Unavailable is set when no image could be checked at all, with the reason.
+	Unavailable string `json:"unavailable,omitempty"`
 }
 
 // NewID builds the deterministic finding id the hosted product uses, so the same finding
@@ -154,10 +207,12 @@ type Result struct {
 	Findings                []Finding      `json:"findings"`
 	FindingCountsBySeverity map[string]int `json:"findingCountsBySeverity"`
 	Addons                  []AddonStatus  `json:"addons,omitempty"`
-	Coverage                []Coverage     `json:"coverage"`
-	ScanStatus              ScanStatus     `json:"scanStatus"`
-	CheckedAt               time.Time      `json:"checkedAt"`
-	ToolVersion             string         `json:"toolVersion"`
+	// EndOfLife is nil when the end-of-life check was turned off with --no-eol.
+	EndOfLife   *EOLSummary `json:"endOfLife,omitempty"`
+	Coverage    []Coverage  `json:"coverage"`
+	ScanStatus  ScanStatus  `json:"scanStatus"`
+	CheckedAt   time.Time   `json:"checkedAt"`
+	ToolVersion string      `json:"toolVersion"`
 }
 
 // Sort orders findings most severe first, then by rule id so output is stable between runs.

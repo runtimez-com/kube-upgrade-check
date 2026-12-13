@@ -80,3 +80,19 @@ func TestUnknownSeverityDoesNotClampTheScoreToZero(t *testing.T) {
 		t.Errorf("expected the impact to stand, got %d", got)
 	}
 }
+
+// End-of-life findings never move the upgrade score, whatever their severity: a past-EOL
+// database says nothing about whether this Kubernetes upgrade breaks.
+func TestEOLFindingsNeverMoveTheScore(t *testing.T) {
+	eol := func(sev catalog.Severity) report.Finding {
+		return report.Finding{Severity: sev, Category: report.CategoryEOL, EnforcementLevel: "advisory"}
+	}
+	for _, base := range [][]report.Finding{nil, {f(catalog.SeverityLow, 3)}, {f(catalog.SeverityMedium, 8)}} {
+		want, wantLevel := Compute(base)
+		withEOL := append(append([]report.Finding{}, base...),
+			eol(catalog.SeverityHigh), eol(catalog.SeverityMedium), eol(catalog.SeverityLow), eol(catalog.SeverityInfo))
+		if got, level := Compute(withEOL); got != want || level != wantLevel {
+			t.Errorf("EOL findings moved the score from %d/%s to %d/%s", want, wantLevel, got, level)
+		}
+	}
+}

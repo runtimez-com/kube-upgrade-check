@@ -180,12 +180,20 @@ func TestUnknownReasons(t *testing.T) {
 	}
 }
 
-// Lifecycle data ships in the binary; a scan never fetches it. This package must not be able to
-// reach the network even by accident, so it may not import anything that could.
+// Lifecycle data ships in the binary; a scan never fetches it. Neither this package nor the
+// evaluator that turns its matches into findings may reach the network even by accident, so
+// neither may import anything that could.
 func TestNoNetworkImports(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
+	var files []string
+	for _, dir := range []string{".", "../eval/endoflife"} {
+		found, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, found...)
+	}
+	if len(files) < 2 {
+		t.Fatalf("found only %v; the check would pass vacuously", files)
 	}
 	for _, name := range files {
 		if strings.HasSuffix(name, "_test.go") {
