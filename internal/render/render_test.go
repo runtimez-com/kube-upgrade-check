@@ -314,13 +314,13 @@ func TestEndOfLifeSection(t *testing.T) {
 		t.Fatalf("want an END OF LIFE section with three rows:\n%s", out)
 	}
 	addons, eolAt, reading := strings.Index(out, "ADD-ONS"), strings.Index(out, "END OF LIFE"), strings.Index(out, "WORTH READING")
-	if !(addons < eolAt && eolAt < reading) {
+	if addons >= eolAt || eolAt >= reading {
 		t.Errorf("END OF LIFE belongs after ADD-ONS and before WORTH READING:\n%s", out)
 	}
 
 	section := out[eolAt:reading]
 	past, ruby, node := strings.Index(section, "PAST"), strings.Index(section, "Ruby 3.3"), strings.Index(section, "Node.js 22")
-	if !(past >= 0 && past < ruby && ruby < node) {
+	if past < 0 || past >= ruby || ruby >= node {
 		t.Errorf("rows must run most urgent first:\n%s", section)
 	}
 	for _, want := range []string{

@@ -622,10 +622,10 @@ func eolBadge(st style, window string) string {
 }
 
 func eolWhen(row eolRow) string {
-	switch {
-	case row.window == report.EOLWindowUnknown:
+	switch row.window {
+	case report.EOLWindowUnknown:
 		return "version unknown"
-	case row.window == report.EOLWindowPast:
+	case report.EOLWindowPast:
 		return "ended " + row.date
 	default:
 		return "ends " + row.date
