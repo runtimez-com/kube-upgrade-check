@@ -1,0 +1,76 @@
+[
+  {
+    "ruleId": "rtz-external-dns-0.23-crd-registry-namespace",
+    "severity": "MEDIUM",
+    "title": "CRD registry: DNSRecord objects move to the namespace ExternalDNS runs in",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "objectImage": "/external-dns:",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^--crd-registry-namespace(=|$)",
+      "reason": "the ExternalDNS container args do not set --crd-registry-namespace; the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--registry=)?(crd)$",
+      "reason": "only the crd registry stores DNSRecord objects"
+    },
+    "quote": ":warning: `crd` Registry now stores `DNSRecord` objects independantly of source namespace (#6606).",
+    "remediation": "With --registry=crd, 0.22 stored DNSRecords in the --namespace value (or default). From 0.23 they go to --crd-registry-namespace, which defaults to the namespace ExternalDNS runs in; the DNSRecords already written elsewhere are no longer read, so ExternalDNS loses ownership of those records. Set --crd-registry-namespace to the namespace holding the existing DNSRecords before upgrading.",
+    "verifyCommand": "kubectl get dnsrecords.externaldns.k8s.io -A -o json 2>/dev/null | jq -r '.items[] | .metadata.namespace' | sort | uniq -c  # each row is a namespace holding DNSRecords; --crd-registry-namespace must name it"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.23-txt-encrypt-gzip-go-1-27",
+    "severity": "LOW",
+    "title": "--txt-encrypt-enabled: encrypted TXT values are written differently after the Go 1.27 rebuild",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^--txt-encrypt-enabled(=true)?$",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": ":warning: With `--txt-encrypt-enabled`, Go 1.27 changed gzip output (#6675):",
+    "remediation": "0.23 is built with Go 1.27, whose gzip output differs, so re-encrypting the same ownership value yields a different TXT string; 0.23 compares and deletes TXT records by the value stored in the zone (#6680), so ownership is kept. Run the new version with --dry-run once and confirm the plan does not churn every TXT record.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; with --txt-encrypt-enabled, dry-run the upgrade first"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.23-gandi-provider-removed",
+    "severity": "HIGH",
+    "title": "Gandi provider is removed — the controller refuses to start",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--provider=)?(gandi)$",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": ":information_source: _In-tree_ Gandi provider removed (#6654). Use a previous version or a webhook provider.",
+    "remediation": "--provider=gandi is not accepted from 0.23 and ExternalDNS exits at start. Move to a Gandi webhook provider before upgrading.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; --provider=gandi means it will not start",
+    "coversNotes": [
+      "--provider=gandi removed"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.23-webhook-body-cap",
+    "severity": "LOW",
+    "title": "Webhook provider request and response bodies are capped at 32 MiB",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--provider=)?(webhook)$",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": ":information_source: For security & reliability, webhook bodies are capped at 32 MiB",
+    "remediation": "From 0.23 a webhook provider exchange larger than 32 MiB (a very large zone's records) fails. Raise the cap with --webhook-provider-max-body-size if the zone is that large.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; with --provider=webhook, very large zones need --webhook-provider-max-body-size",
+    "coversNotes": [
+      "v0.23.0: webhook] bound request and response body sizes"
+    ]
+  }
+]

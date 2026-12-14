@@ -1,0 +1,61 @@
+[
+  {
+    "ruleId": "rtz-external-dns-0.17-node-internal-ipv6-not-published",
+    "severity": "MEDIUM",
+    "title": "The node source no longer publishes a node's internal IPv6 address when it has an ExternalIP",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "objectImage": "/external-dns:",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^--expose-internal-ipv6(=true)?$",
+      "reason": "the ExternalDNS container args lack --expose-internal-ipv6; the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--source=)?(node)$",
+      "reason": "only an ExternalDNS running the node source reads these objects"
+    },
+    "quote": "**The default behavior will change in the next minor release.** ExternalDNS will no longer expose the IPv6 `InternalIP` addresses by default",
+    "remediation": "Nodes that have an ExternalIP AND an internal IPv6 address lose that IPv6 address from the node source's AAAA records (with --policy=sync it is deleted). The vendor announces the flip for 0.19, but 0.17 added --expose-internal-ipv6 without a kingpin default, so 0.17 and 0.18 binaries already ran with it OFF (verified in types.go and kingpin v2.4.0). To keep publishing internal IPv6 addresses, pass --expose-internal-ipv6 explicitly.",
+    "verifyCommand": "kubectl get nodes -o json | jq -r '.items[] | select(any(.status.addresses[]; .type == \"ExternalIP\")) | select(any(.status.addresses[]; .type == \"InternalIP\" and (.address | contains(\":\")))) | .metadata.name'  # each row is a node whose internal IPv6 address stops being published",
+    "coversNotes": [
+      "v0.17.0 (Global information): On IPv6, the proposal 002 has been implemented, thanks to"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.17-ovh-new-api-permissions",
+    "severity": "HIGH",
+    "title": "OVH: the rewritten provider needs new API permissions",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--provider=)?(ovh)$",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": ":information_source: On OVH, the provider has been heavily rewritten. New ACLs are need. See documentation and PR #5143 for details.",
+    "remediation": "The OVH provider was rewritten in 0.17 and calls API routes the old application key may not be allowed. Before upgrading, regenerate the OVH consumer key with the access rules listed in the 0.17 OVH tutorial (docs/tutorials/ovh.md) and update the secret; with the old rules every sync fails and no record changes.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; with --provider=ovh the consumer key needs the 0.17 access rules"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.17-designate-provider-removed",
+    "severity": "HIGH",
+    "title": "OpenStack Designate provider is removed — the controller refuses to start",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--provider=)?(designate)$",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "chore(openstack designate)!: remove in-tree provider",
+    "remediation": "--provider=designate is no longer accepted from 0.17 and ExternalDNS exits at start. Move to the Designate webhook provider (--provider=webhook with the external-dns-openstack-webhook sidecar) before upgrading.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; --provider=designate means it will not start",
+    "coversNotes": [
+      "--provider=designate removed"
+    ]
+  }
+]

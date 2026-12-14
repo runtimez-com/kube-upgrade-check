@@ -1,0 +1,208 @@
+[
+  {
+    "ruleId": "rtz-external-dns-0.22-default-annotation-prefix-ga",
+    "severity": "HIGH",
+    "title": "Annotations under external-dns.alpha.kubernetes.io/ are ignored — with --policy=sync their records are deleted",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "objectImage": "/external-dns:",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^--annotation-prefix=(?!external-dns\\.kubernetes\\.io/?$)\\S+|^--annotation-prefix$|^--enable-legacy-annotation-prefix(=true)?$",
+      "reason": "the ExternalDNS container args neither pin --annotation-prefix to a non-default prefix nor pass --enable-legacy-annotation-prefix (0.23+); the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "gate": {
+      "kind": "ANNOTATION_KEY_PRESENT",
+      "objectKind": "Service|Ingress|Node|Pod|HTTPRoute|GRPCRoute|TLSRoute|TCPRoute|UDPRoute|GatewayAPIGateway|Gateway|VirtualService|IngressRoute|IngressRouteTCP",
+      "target": "external-dns.alpha.kubernetes.io/",
+      "reason": "only objects annotated under the legacy prefix lose their records; with none the switch changes nothing"
+    },
+    "quote": ":warning: The default annotation prefix is now `external-dns.kubernetes.io/` with no fallback (#6424)",
+    "remediation": "0.22 reads ExternalDNS annotations only under external-dns.kubernetes.io/ — there is no fallback to external-dns.alpha.kubernetes.io/. Every object listed as opening the precondition loses its hostname, target, ttl and other annotations, its records are no longer desired, and with --policy=sync they are DELETED on the first sync. Before upgrading either (a) re-annotate those objects with the external-dns.kubernetes.io/ prefix (keeping the alpha keys until the upgrade is done), or (b) pass --annotation-prefix=external-dns.alpha.kubernetes.io/ (0.20+), or on 0.23+ --enable-legacy-annotation-prefix to read both during the migration. Run the new version with --dry-run first.",
+    "verifyCommand": "{ kubectl get svc,ing,nodes -A -o json; kubectl get httproutes -A -o json 2>/dev/null; kubectl get grpcroutes -A -o json 2>/dev/null; kubectl get tlsroutes -A -o json 2>/dev/null; kubectl get tcproutes -A -o json 2>/dev/null; kubectl get udproutes -A -o json 2>/dev/null; } | jq -r '.items[] | select(.metadata.annotations // {} | keys | any(startswith(\"external-dns.alpha.kubernetes.io/\"))) | \"\\(.kind) \\(.metadata.namespace // \"-\")/\\(.metadata.name)\"'  # each row is an object whose ExternalDNS annotations 0.22 ignores",
+    "coversNotes": [
+      "flag --annotation-prefix default changed \"external-dns.alpha.kubernetes.io/\" -> \"external-dns.kubernetes.io/\"",
+      "v0.22.0 (General information › Import): Guide on how to safely upgrade External-DNS"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.22-policy-flag-required",
+    "severity": "HIGH",
+    "title": "--policy is required with no default — the controller refuses to start without it",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "objectImage": "/external-dns:",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^--policy(=|$)",
+      "reason": "the ExternalDNS container args do not set --policy; the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": ":warning: To avoid any unwanted DNS records deletion from the annotation prefix change, `--policy` is now required with no default (#6508)",
+    "remediation": "0.22 exits at start unless --policy is set (one of sync, upsert-only, create-only). Before 0.22 an unset --policy meant sync. Add --policy=sync to keep the old behaviour, or --policy=upsert-only for the first run after the annotation-prefix change so nothing is deleted.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; no --policy means it will not start on 0.22",
+    "coversNotes": [
+      "flag --policy default changed \"sync\" -> \"\""
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.22-chart-policy-value-required",
+    "severity": "MEDIUM",
+    "title": "Helm chart 1.22: the policy value no longer defaults to upsert-only",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "Helm release values are not collected; the rendered --policy cannot tell a default from an explicit value"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].image",
+      "value": "(^|/)(external-dns/external-dns|bitnami/external-dns)([:@]|$)"
+    },
+    "quote": "**Breaking:** `policy` no longer defaults to `upsert-only` and is now required. You must set `policy` explicitly to one of `create-only`, `sync`, or `upsert-only`. #6508 @mloiseleur",
+    "remediation": "Chart 1.22.0 and later refuse to render without the policy value. If the release relied on the old chart default, add policy: upsert-only (the old default) to the values before helm upgrade.",
+    "verifyCommand": "helm list -A -o json | jq -r '.[] | select(.chart | startswith(\"external-dns-\")) | \"\\(.namespace) \\(.name) \\(.chart)\"'  # each row is an ExternalDNS Helm release; helm get values NAME -n NAMESPACE must show policy"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.22-tlsroute-v1",
+    "severity": "HIGH",
+    "title": "gateway-tlsroute reads TLSRoute v1 — Gateway API CRDs from bundle 1.5 are required",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "CustomResourceDefinition",
+      "objectName": "^(tlsroutes\\.gateway\\.networking\\.k8s\\.io)$",
+      "target": "versions[].name",
+      "value": "^v1$",
+      "reason": "reads the installed TLSRoute CRD's version names"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--source=)?(gateway-tlsroute)$",
+      "reason": "only an ExternalDNS running the gateway-tlsroute source reads these objects"
+    },
+    "quote": ":warning: **CRD/API upgrades**: Gateway API `TLSRoute` now uses `v1`, standard channel since Gateway API v1.5.0 (#6367). Ambassador `Host` now uses `getambassador.io/v3alpha1` (#6482). Pi-hole v5 API is removed, v6+ only (#6406).",
+    "remediation": "From 0.22 the gateway-tlsroute source lists TLSRoutes at gateway.networking.k8s.io/v1, served from Gateway API bundle v1.5.0. Install the v1.5+ CRDs before upgrading, otherwise the source cannot list and no TLSRoute hostname is published.",
+    "verifyCommand": "kubectl get crd -o json | jq -r '.items[] | select(.metadata.name | test(\"^tlsroutes\\\\.gateway\")) | \"\\(.metadata.name) bundle=\\(.metadata.annotations[\"gateway.networking.k8s.io/bundle-version\"] // \"-\") served=\\([.spec.versions[] | select(.served) | .name] | join(\",\"))\"'  # the installed TLSRoute CRD and the versions it serves; v1 must be listed"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.22-ambassador-host-v3alpha1",
+    "severity": "HIGH",
+    "title": "ambassador-host reads getambassador.io/v3alpha1 Hosts — Emissary-ingress 3.x CRDs are required",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "CustomResourceDefinition",
+      "objectName": "^(hosts\\.getambassador\\.io)$",
+      "target": "versions[].name",
+      "value": "^v3alpha1$",
+      "reason": "reads the installed Host CRD's version names"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--source=)?(ambassador-host)$",
+      "reason": "only an ExternalDNS running the ambassador-host source reads these objects"
+    },
+    "quote": ":warning: **CRD/API upgrades**: Gateway API `TLSRoute` now uses `v1`, standard channel since Gateway API v1.5.0 (#6367). Ambassador `Host` now uses `getambassador.io/v3alpha1` (#6482). Pi-hole v5 API is removed, v6+ only (#6406).",
+    "remediation": "From 0.22 the ambassador-host source lists Hosts at getambassador.io/v3alpha1 (the vendor docs name Emissary-ingress 3.x; the v3alpha1 CRDs are what matters). With CRDs that do not serve v3alpha1 (the datawire Ambassador v2 CRDs) the source cannot list and no Host hostname is published; install CRDs serving v3alpha1 first.",
+    "verifyCommand": "kubectl get crd -o json | jq -r '.items[] | select(.metadata.name | test(\"^hosts\\\\.getambassador\")) | \"\\(.metadata.name) bundle=\\(.metadata.annotations[\"gateway.networking.k8s.io/bundle-version\"] // \"-\") served=\\([.spec.versions[] | select(.served) | .name] | join(\",\"))\"'  # the installed Host CRD and the versions it serves; v3alpha1 must be listed",
+    "coversNotes": [
+      "v0.22.0 (#6482): source/ambassador] migrate Host CRD to emissary-ingress v3alpha1",
+      "sources/ambassador.md › Ambassador / Emissary-ingress Ho › Emissary-ingress 3.x (the datawire/ambassador v2 CR"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.22-pihole-v5-removed",
+    "severity": "HIGH",
+    "title": "Pi-hole: v5 support and --pihole-api-version are removed — the controller refuses to start with the flag",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--provider=)?(pihole)$|^--(?:no-)?(?:pihole-api-version)(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "[provider/pihole] drop Pi-hole v5 API support",
+    "remediation": "0.22 talks only to the Pi-hole v6 API, and --pihole-api-version is an unknown flag (ExternalDNS exits at start if it is set, even to 6). Until 0.21 the flag defaulted to 5, so an install that never set it is on the v5 API: upgrade Pi-hole to 6.0+ first. Either way remove the flag before upgrading.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; with --provider=pihole, Pi-hole must be 6.0+ and --pihole-api-version must go",
+    "coversNotes": [
+      "flag --pihole-api-version removed",
+      "tutorials/pihole.md › Pi-hole › NOTE:__ Pi-hole version 6.0 or newer is required. The v5 API is no longer supp"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.22-akamai-plural-transip-removed",
+    "severity": "HIGH",
+    "title": "Akamai, Plural and TransIP providers are removed — the controller refuses to start",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--provider=)?(akamai|plural|transip)$|^--(?:no-)?(?:akamai-[a-z-]+|plural-[a-z-]+|transip-[a-z-]+)(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": ":information_source: This release removes _in-tree_ support for Akamai, Plural & Transip (#6485).",
+    "remediation": "These in-tree providers and their --akamai-* / --plural-* / --transip-* flags are gone in 0.22; ExternalDNS exits at start if any is set. Move to a webhook provider (or stay on 0.21) before upgrading.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; any of these providers or flags means it will not start",
+    "coversNotes": [
+      "--provider=akamai removed",
+      "--provider=plural removed",
+      "--provider=transip removed",
+      "flag --akamai-access-token removed",
+      "flag --akamai-client-secret removed",
+      "flag --akamai-client-token removed",
+      "flag --akamai-edgerc-path removed",
+      "flag --akamai-edgerc-section removed",
+      "flag --akamai-serviceconsumerdomain removed",
+      "flag --plural-cluster removed",
+      "flag --plural-provider removed",
+      "flag --transip-account removed",
+      "flag --transip-keyfile removed"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.22-label-filter-more-sources",
+    "severity": "MEDIUM",
+    "title": "--label-filter now also filters Contour, F5, Kong, Skipper and Traefik objects",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^--label-filter(=.+|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--source=)?(contour-httpproxy|f5-virtualserver|f5-transportserver|kong-tcpingress|skipper-routegroup|traefik-proxy)$",
+      "reason": "only an ExternalDNS running the contour-httpproxy / f5-virtualserver / f5-transportserver / kong-tcpingress / skipper-routegroup / traefik-proxy source reads these objects"
+    },
+    "quote": "[source] add label filter support to contour, f5, kong, skipper, traefik sources",
+    "remediation": "Before 0.22 these sources ignored --label-filter and published every object. From 0.22 an HTTPProxy, VirtualServer/TransportServer, TCPIngress, RouteGroup or IngressRoute that does not carry the selected labels is skipped, and with --policy=sync its records are deleted. Label those objects (or narrow the filter) before upgrading.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; with --label-filter and these sources, unlabelled objects lose their records"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.22-gloo-filters-honoured",
+    "severity": "MEDIUM",
+    "title": "gloo-proxy now honours --annotation-filter, --label-filter and the controller annotation",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^--(annotation-filter|label-filter)(=.+|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--source=)?(gloo-proxy)$",
+      "reason": "only an ExternalDNS running the gloo-proxy source reads these objects"
+    },
+    "quote": "[source/gloo] migrate to indexers, add annotation/label/controller filters",
+    "remediation": "Before 0.22 the gloo-proxy source ignored these filters. From 0.22 a Gloo Proxy / VirtualService outside --annotation-filter or --label-filter, or annotated for another controller, is skipped (deleted under --policy=sync). Align the objects with the filters before upgrading.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; with --source=gloo-proxy and a filter, objects outside it lose their records"
+  }
+]

@@ -1,0 +1,20 @@
+[
+  {
+    "ruleId": "rtz-external-dns-0.11-hetzner-provider-removed",
+    "severity": "HIGH",
+    "title": "--provider=hetzner no longer exists — the controller refuses to start",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--provider=)?(hetzner)$",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "Revert hetzner plugin",
+    "remediation": "The in-tree Hetzner provider (0.7–0.10) was reverted in 0.11, so --provider=hetzner is no longer an accepted value and ExternalDNS exits at start. Before upgrading, move the zone to a Hetzner webhook provider (--provider=webhook with a Hetzner webhook sidecar) and drop the provider's flags.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; --provider=hetzner means it will not start on the new release",
+    "coversNotes": [
+      "--provider=hetzner removed"
+    ]
+  }
+]

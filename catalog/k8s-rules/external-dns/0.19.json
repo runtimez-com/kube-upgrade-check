@@ -1,0 +1,72 @@
+[
+  {
+    "ruleId": "rtz-external-dns-0.19-nodeport-internal-ipv6-not-published",
+    "severity": "MEDIUM",
+    "title": "NodePort Services no longer publish nodes' internal IPv6 addresses unless --expose-internal-ipv6 is set",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "objectImage": "/external-dns:",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^--expose-internal-ipv6(=true)?$",
+      "reason": "the ExternalDNS container args lack --expose-internal-ipv6; the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--source=)?(service)$",
+      "reason": "only an ExternalDNS running the service source reads these objects"
+    },
+    "quote": "fix(source): respect --expose-internal-ipv6 flag on NodePort services",
+    "remediation": "Up to 0.18 the service source always added nodes' internal IPv6 addresses to NodePort Service records; from 0.19 (#5652) it does so only with --expose-internal-ipv6, whose default is false (the flag announced as #5575 — whose title says the opposite of its diff — flips the documented default; for the node source the effective default was already false from 0.17, see rtz-external-dns-0.17-node-internal-ipv6-not-published). Pass --expose-internal-ipv6 to keep publishing them for NodePort (and, since 0.18, headless) Services.",
+    "verifyCommand": "kubectl get svc -A -o json | jq -r '.items[] | select(.spec.type == \"NodePort\") | select(.metadata.annotations // {} | keys | any(test(\"external-dns(.alpha)?.kubernetes.io/hostname\"))) | \"\\(.metadata.namespace)/\\(.metadata.name)\"'  # each row is a NodePort Service whose AAAA records lose internal IPv6 node addresses",
+    "coversNotes": [
+      "v0.19.0: feat(nodes)!: expose external ipv6 by default",
+      "README compatibility: v0.19.0: don't expose internal ipv6 by default (see #5575) and disable legacy"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.19-traefik-legacy-listeners-disabled",
+    "severity": "HIGH",
+    "title": "Traefik IngressRoutes under traefik.containo.us are no longer read by default",
+    "detection": {
+      "kind": "API_VERSION_IN_USE",
+      "objectKind": "IngressRoute",
+      "target": "traefik.containo.us",
+      "reason": "IngressRoutes served under the legacy traefik.containo.us group (IngressRouteTCP/UDP follow the same switch)"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--source=)?(traefik-proxy)$",
+      "reason": "only an ExternalDNS running the traefik-proxy source reads these objects"
+    },
+    "quote": "feat(traefik)!: disable legacy listeners on traefik.containo.us API Group",
+    "remediation": "From 0.19 the traefik-proxy source listens only to traefik.io; hostnames on the IngressRoutes named (and IngressRouteTCP/UDP under traefik.containo.us) stop being published, and with --policy=sync their records are deleted. Migrate them to traefik.io/v1alpha1 (Traefik v3, or v2.10+ which serves both) before upgrading, or pass --traefik-enable-legacy to keep reading the legacy group.",
+    "verifyCommand": "{ kubectl get ingressroutes.traefik.containo.us -A -o json 2>/dev/null; kubectl get ingressroutetcps.traefik.containo.us -A -o json 2>/dev/null; kubectl get ingressrouteudps.traefik.containo.us -A -o json 2>/dev/null; } | jq -r '.items[] | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name)\"'  # each row is a legacy-group Traefik route the default 0.19 source ignores",
+    "coversNotes": [
+      "v0.19.0: CLI flags allows to set behavior of previous version on the two breaking changes included i",
+      "sources/traefik-proxy.md › Resource Listeners › Traefik has deprecated the legacy API group, _traefik.containo"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.19-traefik-disable-legacy-flag-renamed",
+    "severity": "HIGH",
+    "title": "--traefik-disable-legacy is replaced by --traefik-enable-legacy — the controller refuses to start",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^--(?:no-)?(?:traefik-disable-legacy)(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "feat(traefik)!: disable legacy listeners on traefik.containo.us API Group",
+    "remediation": "--traefik-disable-legacy no longer exists in 0.19 (ExternalDNS exits at start if it is set). Remove it: disabling the legacy group is now the default; --traefik-enable-legacy turns it back on.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; --traefik-disable-legacy means it will not start",
+    "coversNotes": [
+      "flag --traefik-disable-legacy removed"
+    ]
+  }
+]

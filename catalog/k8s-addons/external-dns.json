@@ -1,0 +1,22 @@
+{
+ "addonId": "external-dns",
+ "displayName": "ExternalDNS",
+ "detect": {
+  "imageSuffixes": [
+   "external-dns/external-dns",
+   "bitnami/external-dns"
+  ]
+ },
+ "source": {
+  "url": "https://github.com/kubernetes-sigs/external-dns#kubernetes-version-compatibility",
+  "ref": "kubernetes-sigs/external-dns @ v0.24.0 (c40894ac) read at the last GA tag of every minor v0.9.0 … v0.24.0, the GitHub release bodies of every published non-prerelease tag v0.10.0 … v0.24.0, README.md 'Kubernetes version compatibility' at v0.24.0 and charts/external-dns/CHANGELOG.md at external-dns-helm-chart-1.24.0 (via kb/external-dns)",
+  "lastVerified": "2026-11-30",
+  "note": "supportWindows is deliberately NULL although README.md publishes a 'Kubernetes version compatibility' matrix: its newest column is open-ended (0.18.x and later: Kubernetes 1.21 and newer, no upper bound) and a support window needs a finite maxK8s, so transcribing it would leave every 0.18+ install with no hop at all. The matrix's other facts are carried by rules instead: 0.10-0.17 support Kubernetes 1.19-1.32 and are NOT supported on 1.33+, 0.9 and older stop at 1.21 (rtz-external-dns-0.18-service-endpointslices-rbac states it on every hop that crosses 0.18). The hop is therefore CURRENCY (currencyHop) to latestKnownVersion: nothing in a Kubernetes upgrade forces an ExternalDNS one except the <=0.17-on-1.33+ case the 0.18 rule names. ExternalDNS is 0.x semver: every minor may break. No version-support policy is published (docs/deprecation.md governs feature deprecation, docs/release.md the release process), so supportedMinorsBehindLatest is unset and no outside-vendor-support finding is raised. Tag v0.23.1 is a PRERELEASE whose body reads 'Not released.' while its tree already carries 0.24 changes; it is never read, and neither are the git tags with no release (v0.12.1, v0.13.0, v0.13.3). Detection: the controller image repository ends in external-dns/external-dns (registry.k8s.io, the frozen k8s.gcr.io and mirrors) or bitnami/external-dns (Bitnami's chart is ALSO named external-dns, and its chart version is not the app version); webhook provider sidecars (…/external-dns-<vendor>-webhook) never match. Chart external-dns-helm-chart-1.N ships app 0.N from 1.14 on (1.24.0 = v0.24.0), but earlier charts lag, so versionIsAddonVersion is false. Rules and upgrade notes do NOT live here: they are the hand-authored corpus in k8s-rules/external-dns/ (0.10-0.24, one file per minor, hop-scoped), built by scripts/readiness-agent/build-external-dns-rules.py from kb/external-dns/notes-<minor>.md, which scripts/readiness-agent/extract-external-dns-notes.py extracts verbatim from the release bodies, the README compatibility section, the chart CHANGELOG, a flag/default ledger and a --provider/--source ledger of pkg/apis/externaldns/types.go."
+ },
+ "supportWindows": null,
+ "latestKnownVersion": "0.24.0",
+ "currencyHop": true,
+ "rules": [],
+ "upgradeNotes": [],
+ "inventoryKinds": []
+}

@@ -145,6 +145,8 @@ var CodedCheckIDs = map[string]bool{
 	"istio-se-none-targetport":                true,
 	"istio-envoyfilter-listener-filter-merge": true,
 	"istio-inferencepool-endpointpicker-port": true,
+	// ExternalDNS 0.24 DNSEndpoint admission schema (eval/generated/externaldns.go).
+	"external-dns-dnsendpoint-0.24-schema": true,
 	// Istio rules phase 4a: object and cross-object checks (eval/generated/istio_join.go).
 	"istio-tlsroute-hostname-narrower-listener":              true,
 	"istio-httproute-cors-filter":                            true,

@@ -1,0 +1,1222 @@
+[
+  {
+    "version": "0.10",
+    "note": "v0.10.0: Images:",
+    "reason": "the v0.10.0 body's list of image tags, not a change"
+  },
+  {
+    "version": "0.10",
+    "note": "v0.10.1 (#2318): remove unused parameters in aws change submit method",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.10",
+    "note": "v0.10.1 (#2361): reintroduce klog replace",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.10",
+    "note": "v0.10.1 (#2398): Revert \"Install tzdata, so that time zone information is available.\"",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.10",
+    "note": "v0.10.2 (#2384): azure] remove dummy MSI_ENDPOINT",
+    "reason": "the Azure provider dropped a dummy MSI_ENDPOINT it set itself; managed identity keeps working through the SDK"
+  },
+  {
+    "version": "0.11",
+    "note": "v0.11.0 (#2468): Add cluster role permissions for other sources",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.11",
+    "note": "v0.11.0 (#2415): Restore cluster role permissions to read services when Istio sources are enabled",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.11",
+    "note": "v0.11.0 (#2564): Add istio-gateway permissions on source istio-virtualservice",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.11",
+    "note": "v0.11.0 (#2471): Cloudflare provider - Removed incorrect log message",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.11",
+    "note": "v0.11.0 (#2508): AWSSD: Removed GetServiceDetail",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.11",
+    "note": "v0.11.0 (#2534): Pass stop channel to informer factory instances",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.11",
+    "note": "v0.11.0 (#2582): Remove an obsolete TODO comment",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.11",
+    "note": "v0.11.0 (#2500): Infoblox] Disable always changed by defaulting TTL to 0",
+    "reason": "Infoblox stopped rewriting every record each sync by defaulting TTL to 0 (server default); the in-tree Infoblox provider is removed in 0.15, which the 0.15 rule names"
+  },
+  {
+    "version": "0.11",
+    "note": "tutorials/bluecat.md › Configuration Options › is deprecated and will eventually be removed.",
+    "reason": "BlueCat docs wording, reversed by 0.12 #2694 ('JSON configuration file is not deprecated'); BlueCat is removed in 0.15 (rule there)"
+  },
+  {
+    "version": "0.12",
+    "note": "v0.12.0 (IMPORTANT NOTE): There is a bug affecting this release when deleted resources trigger a del",
+    "reason": "a defect confined to the intermediate release named; every hop lands on the newest release (currency hop to 0.24.0), which carries the fix (v0.12.0 deleted TXT records on resource deletion)"
+  },
+  {
+    "version": "0.12",
+    "note": "v0.12.0 (#2670): migration to infoblox-go-client/v2",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.12",
+    "note": "v0.12.0 (#2722): provider/bluecat: remove named returns",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.12",
+    "note": "v0.12.0 (#2727): Revert \"Workflow for automatic documentation creation and publishing\"",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.12",
+    "note": "v0.12.0 (#2738): Revert \"Revert \"Workflow for automatic documentation creation and publishing\"\"",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.12",
+    "note": "v0.12.2 (#2783): fix: remove split of host/port",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.12",
+    "note": "v0.12.2 (#2796): fix: additionalPermissions is an array not object",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.12",
+    "note": "v0.12.2 (#2866): Remove namespace from cluster scoped resources",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.12",
+    "note": "chart 1.10.0 (Changed): Set resource namespaces to {{ .Release.Namespace }} in the templates instead",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.12",
+    "note": "chart 1.10.0 (Changed): Fixed rbac.additionalPermissions default value.(#2796)",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.12",
+    "note": "chart 1.11.0 (Changed): Changed default deployment strategy to Recreate. mac-chaffee",
+    "reason": "chart default Deployment strategy Recreate: the ExternalDNS pod is replaced, never doubled; records are untouched during the restart"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.1 (#2989): drop golint from linters",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.2 (#3044): Remove leading space from https://api.ote-godaddy.com endpoint",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.2 (#3199): Revert \"fix: New provider specific update\"",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.2 (#3212): Revert \"fix: Support conversion from/to simple to/from other routing policies for t",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.2 (#2563): designate: exclude internal labels",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.4 (#3368): Replace all versions of docker images with latest in tutorial",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.4 (#3501): Actions Updates - yaml & json validation",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.5 (#3569): chore(chart): Reverted chart changes to args",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.5 (#3611): Remove UpdateOld changeset for Azure",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.6 (#3669): Remove unnecessary Route53 code",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.6 (#3698): Replace deprecated command with environment file",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.6 (#3282): fix: scaleway documentation, remove SCW_DEFAULT_ORGANIZATION_ID",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.6 (#3711): Refactor Provider to require DomainFilter",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.6 (#3702): Remove PropertyValuesEqual method from Provider interface",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.6 (#3870): fix: remove useless warning log messages for instrumented_http.Transport",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.6 (#3040): Update Azure SDK and remove deprecated autorest dependency",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.6 (#3860): Remove DomainFilterInterface",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.1 (#3008): Ignore ambassador-hosts with invalid annotations",
+    "reason": "an Ambassador Host with an invalid ExternalDNS annotation is skipped instead of failing the sync"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.2 (#3157): Set request scheme to \"https\" (default http) for alibabacloud provider",
+    "reason": "Alibaba Cloud API calls switch from http to https — the provider endpoint serves both"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.2 (#2662): stop processing after zone lookup failed",
+    "reason": "a failed zone lookup ends that sync instead of continuing with a partial zone list (safer); the next sync retries"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.5 (#3499): Add gateway-api RBAC to helm chart clusterrole",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.5 (#3503): Add RBAC to be able to handle F5 VirtualServer source",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.5 (#3541): Adding missing gateway-httproute cluster role permission",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.13",
+    "note": "chart 1.13.1 (Added): Added RBAC for Traefik to ClusterRole.",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.13",
+    "note": "chart 1.13.0 (All Changes): Adding missing gateway-httproute cluster role permission.",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.13",
+    "note": "chart 1.12.2 (All Changes): Added RBAC for Gateway-API resources to ClusterRole.",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.13",
+    "note": "chart 1.12.2 (All Changes): Added RBAC for F5 VirtualServer to ClusterRole.",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.5 (#3554): feat: resolve LB-type Service hostname to create A/AAAA instead of CNAME",
+    "reason": "opt-in: --resolve-service-load-balancer-hostname (default off) turns an LB hostname into A/AAAA"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.5 (#3589): V2) Support filtering ingresses on ingressClassName as well as deprecated kubernete",
+    "reason": "additive: --ingress-class also filters on spec.ingressClassName"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.5 (#2054): Support filtering ingresses on ingressClassName as well as deprecated kubernetes.io",
+    "reason": "additive: --ingress-class also filters on spec.ingressClassName"
+  },
+  {
+    "version": "0.13",
+    "note": "faq.md › Running an internal and external › The --ingress-class flag will check both the spec.ingressClassName",
+    "reason": "additive: --ingress-class also filters on spec.ingressClassName"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.6 (#3745): support cnames and aaaa for default-targets",
+    "reason": "additive: --default-targets accepts CNAME and AAAA targets"
+  },
+  {
+    "version": "0.13",
+    "note": "v0.13.6 (#3726): Migrate metadata from TXT to DynamoDB registries",
+    "reason": "additive: a DynamoDB registry (--registry=dynamodb); the TXT registry is unchanged"
+  },
+  {
+    "version": "0.13",
+    "note": "chart 1.13.1 (Changed): Disallowed privilege escalation in container security context and set the se",
+    "reason": "chart pod hardening (allowPrivilegeEscalation false, seccomp RuntimeDefault); ExternalDNS needs neither"
+  },
+  {
+    "version": "0.14",
+    "note": "v0.14.0 (Important changes): This is the first release to officially support the new WebHook provide",
+    "reason": "the WebHook provider is new (additive); the in-tree providers keep working"
+  },
+  {
+    "version": "0.14",
+    "note": "v0.14.0 (#3962): Remove the --run-aws-provider-as-webhook flag",
+    "reason": "the flag was added and removed between v0.13.6 and v0.14.0 (absent from pkg/apis/externaldns/types.go at both tags), so no released install can carry it"
+  },
+  {
+    "version": "0.14",
+    "note": "v0.14.0 (#3748): Add --exclude-record-types flag",
+    "reason": "additive: --exclude-record-types"
+  },
+  {
+    "version": "0.14",
+    "note": "v0.14.0 (#3941): Remove dependency on dnscontrol",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.14",
+    "note": "v0.14.1 (#4129): cleanup: remove dead code ((Create|Update|Delete)Records functions in AWS, Google,",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.14",
+    "note": "v0.14.1 (#4115): fix: remove useless functions",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.14",
+    "note": "v0.14.1 (#4087): fix: godaddy - rate limiter add one token every second",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.14",
+    "note": "v0.14.1 (#4182): cleanup: Drop additional docker files",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.14",
+    "note": "v0.14.2 (#4332): replace all links in tutorials for v0.14.1",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.14",
+    "note": "v0.14.1 (#4126): Validate AWS record values size during batch set generation",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.14",
+    "note": "v0.14.2 (#4437): fix: soft error on cloudflare rate limits",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.14",
+    "note": "v0.14.1 (#3978): fix(httpProxy): drop status==valid filter",
+    "reason": "Contour HTTPProxy source no longer requires status valid — an invalid HTTPProxy's hostname can now be published; nothing an existing valid object changes"
+  },
+  {
+    "version": "0.14",
+    "note": "v0.14.1 (#4161): chore(chart): Deprecated secretConfiguration",
+    "reason": "chart value secretConfiguration deprecated (still rendered by chart 1.24.0); nothing breaks on upgrade"
+  },
+  {
+    "version": "0.14",
+    "note": "chart 1.14.0 (Deprecated): The secretConfiguration value has been deprecated in favour of creating s",
+    "reason": "chart value secretConfiguration deprecated (still rendered by chart 1.24.0); nothing breaks on upgrade"
+  },
+  {
+    "version": "0.14",
+    "note": "v0.14.1 (#4205): add RBAC fix to namespaces - get, watch, list to each gateway-route",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.14",
+    "note": "v0.14.2 (#4380): Add exclude domains value in Chart",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.14",
+    "note": "chart 1.14.5 (Changed): Updated DNSEndpoint CRD.",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.14",
+    "note": "chart 1.14.4 (Added): Added support for DNSEndpoint CRD.",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.14",
+    "note": "chart 1.14.1 (Fixed): Fixed webhook install failure: \"http-webhook-metrics\": must be no more than 15",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.14",
+    "note": "tutorials/dnsimple.md › Create a DNSimple API Access Tok › The environment variable DNSIMPLE_OAUTH must be set",
+    "reason": "the DNSimple provider has always required DNSIMPLE_OAUTH; tutorial wording"
+  },
+  {
+    "version": "0.14",
+    "note": "tutorials/traefik-proxy.md › Disabling Resource Listeners › Traefik has deprecated the legacy API group, traef",
+    "reason": "tutorial note on Traefik's own deprecation of traefik.containo.us; ExternalDNS stops listening to that group by default only in 0.19 (rule rtz-external-dns-0.19-traefik-legacy-listeners-disabled)"
+  },
+  {
+    "version": "0.15",
+    "note": "v0.15.0 (#4610): Gateway API: Revert Gateway and HTTPRoute objects from v1 to v1beta1",
+    "reason": "0.14.1/0.14.2 read Gateway and HTTPRoute at v1 and 0.15 reverts to v1beta1 (served by every Gateway API bundle that serves v1); the final move to v1 ships in 0.21 and is checked by rtz-external-dns-0.21-gateway-httproute-v1"
+  },
+  {
+    "version": "0.15",
+    "note": "v0.15.1 (#4640): Migrate to aws-sdk-go-v2",
+    "reason": "the AWS SDK swap (v1 to v2) changes no flag, documented default or doc page (the PR touches no docs/ and no types.go)"
+  },
+  {
+    "version": "0.15",
+    "note": "v0.15.0 (#4502): fix(traefik): Nil pointer exception if legacy traefik is disabled",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.15",
+    "note": "v0.15.0 (#4507): Drop experimental notice in webhook flags",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.15",
+    "note": "v0.15.1 (#4817): feat: log when endpoint ignored due to ownerid not match",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.15",
+    "note": "chart 1.15.1 (Fixed): Fixed missing Ingress permissions when using Istio sources.",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.15",
+    "note": "chart 1.15.0 (Fixed): Fixed to no longer require the unauthenticated webhook provider port to be exp",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.16",
+    "note": "v0.16.0: There is a breaking change on Cloudflare with this release. It requires Cloudflare for Saas",
+    "reason": "a defect confined to the intermediate release named; every hop lands on the newest release (currency hop to 0.24.0), which carries the fix (the 0.16.0 Cloudflare break, fixed by 0.16.1)"
+  },
+  {
+    "version": "0.16",
+    "note": "v0.16.1: This release fixes the breaking change introduced in v0.16.0 for Cloudflare.",
+    "reason": "a defect confined to the intermediate release named; every hop lands on the newest release (currency hop to 0.24.0), which carries the fix (the 0.16.0 Cloudflare break, fixed by 0.16.1)"
+  },
+  {
+    "version": "0.16",
+    "note": "v0.16.1: OpenStack designate in-tree provider will be removed in the next version. There is now a we",
+    "reason": "announcement; the OpenStack Designate removal lands in 0.17 (rule rtz-external-dns-0.17-designate-provider-removed)"
+  },
+  {
+    "version": "0.16",
+    "note": "v0.16.1 (#4946): With v0.16.0, a new option on TXT Registry is available to use only new format (#49",
+    "reason": "announcement; the legacy TXT format is dropped in 0.18 (rule rtz-external-dns-0.18-txt-legacy-format-dropped)"
+  },
+  {
+    "version": "0.16",
+    "note": "v0.16.0 (#4871): feat(pdns): add validation for MX and SRV records",
+    "reason": "PowerDNS rejects malformed MX/SRV targets it previously sent to the server (which refused them)"
+  },
+  {
+    "version": "0.16",
+    "note": "v0.16.0 (#4996): fix(f5-virtualserver): skip endpoint creation when VirtualServer is not ready",
+    "reason": "F5 VirtualServer: no record until the VirtualServer is ready (previously a record pointed at nothing)"
+  },
+  {
+    "version": "0.16",
+    "note": "v0.16.0 (#4973): replace all versions to v0.15.1",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.16",
+    "note": "v0.16.0 (#5046): fix(chart): regression with affinity.nodeAffinity getting ignored",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.16",
+    "note": "v0.16.0 (#5066): fix(chart): update rbac for F5 transportserver source",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.16",
+    "note": "chart 1.16.1 (Changed): Set defaults for automountServiceAccountToken and serviceAccount.automountSe",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.16",
+    "note": "chart 1.16.1 (Fixed): Add missing types in the schema for empty values. (2)",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.16",
+    "note": "chart 1.16.0 (Added): Add ability to generate schema with helm plugin schema.",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.16",
+    "note": "chart 1.16.0 (Changed): Regenerate JSON schema with helm-values-schema-json' plugin.",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.16",
+    "note": "chart 1.16.1 (Fixed): Add missing types in the schema for empty values.",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.17",
+    "note": "v0.17.0 (Global information): On Pi Hole, support for v6 has been added. Pi Hole v5 support is depre",
+    "reason": "announcement; Pi-hole v5 support is removed in 0.22 (rule rtz-external-dns-0.22-pihole-v5-removed)"
+  },
+  {
+    "version": "0.17",
+    "note": "tutorials/pihole.md › Pi-hole › NOTE:__ Provider for Pi-hole version prior to 6.0 is now deprecated and will b",
+    "reason": "announcement; Pi-hole v5 support is removed in 0.22 (rule rtz-external-dns-0.22-pihole-v5-removed)"
+  },
+  {
+    "version": "0.17",
+    "note": "v0.17.0 (Global information): There is a severe known issue with Active Directory (#5240) since v0.1",
+    "reason": "a 0.16/0.17 RFC2136 + Active Directory defect; the fix (#5385) ships in v0.18.0 — a defect confined to the intermediate release named; every hop lands on the newest release (currency hop to 0.24.0), which carries the fix"
+  },
+  {
+    "version": "0.17",
+    "note": "v0.17.0 (Global information): The legacy txt-format will be removed in the next minor version",
+    "reason": "announcement; the legacy TXT format is dropped in 0.18 (rule rtz-external-dns-0.18-txt-legacy-format-dropped)"
+  },
+  {
+    "version": "0.17",
+    "note": "v0.17.0 (Global information): A new Nomad source may be added to external-dns",
+    "reason": "announcement of a possible future source"
+  },
+  {
+    "version": "0.17",
+    "note": "v0.17.0 (#5045): feat(source): optional exclusion of unschedulable nodes",
+    "reason": "adds --exclude-unschedulable (default true), the opt-out of the 0.15.1 node behaviour (rule rtz-external-dns-0.15-node-source-skips-unschedulable)"
+  },
+  {
+    "version": "0.17",
+    "note": "v0.17.0 (#5250): chore(helm): add validation for prefix and suffix and capture regression",
+    "reason": "chart schema validation of txtPrefix/txtSuffix; the binary already refused both together"
+  },
+  {
+    "version": "0.17",
+    "note": "v0.17.0 (#5312): chore(providers): rename custom TTL constants to defaultTTL",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.17",
+    "note": "chart 1.17.0 (Changed): Update CRD.",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.17",
+    "note": "chart 1.17.0 (Fixed): Update schema with latest plugin release.",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.17",
+    "note": "chart 1.17.0 (Changed): Update CRD. (2)",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.17",
+    "note": "tutorials/ionoscloud.md › Cleanup › Optional: Perform the cleanup step only if you no longer need the deployed",
+    "reason": "tutorial cleanup wording, not a product change"
+  },
+  {
+    "version": "0.17",
+    "note": "tutorials/ionoscloud.md › Summary › You also learned how to clean up the resources when they are no longer nee",
+    "reason": "tutorial cleanup wording, not a product change"
+  },
+  {
+    "version": "0.18",
+    "note": "v0.18.0 (#5524): fix(cloudflare): improve handling of rate limiting errors",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.18",
+    "note": "v0.18.0 (#5532): fix(f5): validate virtualservers and transportservers based on IP only",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.18",
+    "note": "v0.18.0 (#5553): chore(cloudflare): remove unused funcs",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.18",
+    "note": "v0.18.0 (#5451): chore(code-quality): reduce cyclomatic complexity of validation.ValidateConfig",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.18",
+    "note": "v0.18.0 (#5446): chore(crd): move code to apis/v1alpha1",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.18",
+    "note": "v0.18.0 (#5548): refactor(provider): replace switch with if for record type filtering",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.18",
+    "note": "v0.18.0 (#5490): revert: fix on gateway-api that ensure to use only latest generation with HTTPRoute",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.18",
+    "note": "chart 1.18.0 (Fixed): Fixed the lack of schema support for create-only dns policy in helm values",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.18",
+    "note": "advanced/ttl.md › TTL annotation support › Note: For TTL annotations to work, the external-dns.alpha.kubernete",
+    "reason": "the TTL page repeating that a TTL annotation needs a hostname annotation; that was always the case"
+  },
+  {
+    "version": "0.18",
+    "note": "sources/traefik-proxy.md › Disabling Resource Listeners › Traefik has deprecated the legacy API group, traefik",
+    "reason": "tutorial note on Traefik's own deprecation; ExternalDNS's default flips in 0.19 (rule there)"
+  },
+  {
+    "version": "0.18",
+    "note": "tutorials/ionoscloud.md › Cleanup › Optional: Perform the cleanup step only if you no longer need the deployed",
+    "reason": "tutorial cleanup wording, not a product change"
+  },
+  {
+    "version": "0.19",
+    "note": "v0.19.0: Thanks to @valerian-roche, this version can reduce the _average_ memory usage by ~10 times,",
+    "reason": "release-note aside on memory usage"
+  },
+  {
+    "version": "0.19",
+    "note": "v0.19.0 (#5650): fix(instrumented_http): migrate to own http instrumenter",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.19",
+    "note": "v0.19.0 (#5696): fix(oas): add required properties to api components",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.19",
+    "note": "v0.19.0 (#5613): fix(source/service): disable node informer when not required",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.19",
+    "note": "v0.19.0 (#5646): fix(source/service): disable pod and endpointSlices informers when they are not nee",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.19",
+    "note": "v0.19.0 (#4914): fix(txt-registry): skip creation of already-existing TXT records",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.19",
+    "note": "v0.19.0 (#5779): chore(cloudflare): migrate CreateDNSRecord() to new lib",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.19",
+    "note": "v0.19.0 (#5762): chore(cloudflare): migrate DNSRecord to new lib struct",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.19",
+    "note": "v0.19.0 (#5761): chore(cloudflare): rename zoneService fields",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.19",
+    "note": "v0.19.0 (#5625): chore(codebase): remove pointer to an interface",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.19",
+    "note": "v0.19.0 (#5743): chore(source/istio): replace kube API calls with caching and ingress informers",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.19",
+    "note": "v0.19.0 (#5699): chore(source): use types instead of strings",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.19",
+    "note": "v0.19.0 (#5589): refactor: use slices.Contains instead of handrolled for loop",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.19",
+    "note": "v0.19.0 (#5578): fix(helm): resolve RBAC permissions for namespaced gateway sources",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change (the endpointslices grant is narrowed to installs running the service source)"
+  },
+  {
+    "version": "0.19",
+    "note": "v0.19.0 (#5746): fix(rbac): conditional endpointslices perms",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change (the endpointslices grant is narrowed to installs running the service source)"
+  },
+  {
+    "version": "0.19",
+    "note": "chart 1.19.0 (Changed): Grant discovery.k8s.io/endpointslices permission only when using service sou",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change (the endpointslices grant is narrowed to installs running the service source)"
+  },
+  {
+    "version": "0.19",
+    "note": "advanced/ttl.md › TTL annotation support › Note: For TTL annotations to work, the external-dns.alpha.kubernete",
+    "reason": "the TTL page repeating that a TTL annotation needs a hostname annotation; that was always the case"
+  },
+  {
+    "version": "0.19",
+    "note": "annotations/annotations.md › external-dns.alpha.kubernetes.io › This is an alpha annotation — subject to chang",
+    "reason": "docs note that alpha annotations may change; the prefix switch ships in 0.22 (rule rtz-external-dns-0.22-default-annotation-prefix-ga)"
+  },
+  {
+    "version": "0.19",
+    "note": "tutorials/cloudflare.md › CloudFlare SDK Migration Status › This mixed approach ensures continued functionalit",
+    "reason": "Cloudflare SDK migration status note: no operator-visible change"
+  },
+  {
+    "version": "0.19",
+    "note": "tutorials/ionoscloud.md › Cleanup › Optional: Perform the cleanup step only if you no longer need the deployed",
+    "reason": "tutorial cleanup wording, not a product change"
+  },
+  {
+    "version": "0.20",
+    "note": "v0.20.0: min-ttl was unintentionally removed in https://github.com/kubernetes-sigs/external-dns/pull",
+    "reason": "--min-ttl does not exist at v0.19.0 or v0.20.0 (types.go at both tags): it was added and lost between releases and ships in 0.21, so no released install loses it"
+  },
+  {
+    "version": "0.20",
+    "note": "v0.20.0 (#4823): feat: add new flags to allow migration of OwnerID",
+    "reason": "additive: owner-ID migration flags"
+  },
+  {
+    "version": "0.20",
+    "note": "v0.20.0 (#5889): feat(annotations): add custom annotation prefix support for split horizon DNS",
+    "reason": "additive: --annotation-prefix (default unchanged in 0.20); the default switches in 0.22 (rule there)"
+  },
+  {
+    "version": "0.20",
+    "note": "v0.20.0 (#5788): fix(endpoint): debug message when owner label is missing",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.20",
+    "note": "v0.20.0 (#5897): fix(txt-register): reset existingTXTs even when ApplyChanges is skipped to avoid st",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.20",
+    "note": "v0.20.0 (#5955): Build(tool) remove vacuum",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.20",
+    "note": "v0.20.0 (#5880): chore(cloudflare): migrate DeleteCustomHostname() to new lib",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.20",
+    "note": "v0.20.0 (#5780): chore(cloudflare): migrate DeleteDNSRecord() to new lib",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.20",
+    "note": "v0.20.0 (#5778): chore(cloudflare): migrate ListRecords() to new lib",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.20",
+    "note": "v0.20.0 (#5781): chore(cloudflare): migrate UpdateDNSRecord() to new lib",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.20",
+    "note": "chart 1.20.0 (Changed): Grant networking.k8s.io/ingresses and gateway.solo.io/gateways permissions w",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.20",
+    "note": "chart 1.20.0 (Fixed): Fixed the missing schema for .provider.webhook.serviceMonitor configs",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.20",
+    "note": "advanced/ttl.md › TTL annotation support › Note: For TTL annotations to work, the external-dns.alpha.kubernete",
+    "reason": "the TTL page repeating that a TTL annotation needs a hostname annotation; that was always the case"
+  },
+  {
+    "version": "0.20",
+    "note": "tutorials/ionoscloud.md › Cleanup › Optional: Perform the cleanup step only if you no longer need the deployed",
+    "reason": "tutorial cleanup wording, not a product change"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0: feat(pihole)!: deprecate v5 API support",
+    "reason": "announcement; Pi-hole v5 is removed in 0.22 (rule rtz-external-dns-0.22-pihole-v5-removed)"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#6032): feat(coredns): rename ownerId and ownedBy to owner",
+    "reason": "--coredns-strictly-owned is new in 0.21 (absent from types.go at v0.20.0), so the owner field rename and strict separation only affect installs that opt in from 0.21"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#5921): feat(coredns): use txt-owner-id to strictly separated external-dns instances",
+    "reason": "--coredns-strictly-owned is new in 0.21 (absent from types.go at v0.20.0), so the owner field rename and strict separation only affect installs that opt in from 0.21"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#6322): feat(client): add --kube-api-qps and --kube-api-burst flags for Kubernetes client r",
+    "reason": "additive: --kube-api-qps / --kube-api-burst, a new metric"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#6121): feat(metrics): added skipped_records_owner_mismatch_per_sync to track ownership con",
+    "reason": "additive: --kube-api-qps / --kube-api-burst, a new metric"
+  },
+  {
+    "version": "0.21",
+    "note": "flags.md › Flags › request-timeout=30s | [DEPRECATED: use --kube-api-request-timeout] Request timeout when cal",
+    "reason": "--request-timeout is deprecated in favour of --kube-api-request-timeout and still accepted at v0.24.0"
+  },
+  {
+    "version": "0.21",
+    "note": "flag --request-timeout deprecated",
+    "reason": "--request-timeout is deprecated in favour of --kube-api-request-timeout and still accepted at v0.24.0"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#6082): fix(aws): use API validation for routing policies",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#6046): fix(fqdn): remove invalid output",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#6097): fix(fqdn): support kind and api version",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#5891): chore(cloudflare): migrate customhostname to v5",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#6197): chore(endpoint): harden AES-GCM encryption and remove sensitive data from logs",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#6319): chore) Minimize GitHub Actions workflow permissions",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#6070): chore(node): remove warning msg",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#6041): chore(wrapper): centralized endpoint validation",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#6303): perf(source/istio): replace API calls with indexed informer cache for gateway and v",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#6077): refactor(controller): controller no longer responsible for SingletonClientGenerator",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#6312): refactor(source/crd): migrate CRD source to controller-runtime cache",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#6304): refactor(source): inline label selector matching, remove MatchesServiceSelector",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#6338): Revert \"chore(deps): bump github.com/cloudflare/cloudflare-go from v5 to v6\"",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.21",
+    "note": "v0.21.0 (#5843): fix(charts): Skip cluster-scope RBAC on namespaced",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.21",
+    "note": "chart 1.21.1 (Fixed): Avoid creating cluster-scoped RBAC for Gateway API sources when running namesp",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.21",
+    "note": "advanced/operational-best-practices.md › Key metrics › external_dns_controller_verified_records | Unexpected d",
+    "reason": "operational guide describing an existing metric"
+  },
+  {
+    "version": "0.21",
+    "note": "advanced/ttl.md › TTL annotation support › Note: For TTL annotations to work, the external-dns.alpha.kubernete",
+    "reason": "the TTL page repeating that a TTL annotation needs a hostname annotation; that was always the case"
+  },
+  {
+    "version": "0.21",
+    "note": "tutorials/ionoscloud.md › Cleanup › Optional: Perform the cleanup step only if you no longer need the deployed",
+    "reason": "tutorial cleanup wording, not a product change"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (General information › Import): On AWS, ownership TXT records for A ALIAS now use the a- pre",
+    "reason": "migration is automatic and ownership is preserved (vendor); leftover cname- TXT records are cosmetic"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (General information › Import): New: crd registry as an alternative to TXT",
+    "reason": "additive: the crd registry, DNAME records, --rfc2136-axfr (the deprecated --rfc2136-tsig-axfr is still accepted at v0.24.0)"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (General information › Import): DNAME record support (#6553), and --rfc2136-axfr replacing t",
+    "reason": "additive: the crd registry, DNAME records, --rfc2136-axfr (the deprecated --rfc2136-tsig-axfr is still accepted at v0.24.0)"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6598): rfc2136] add --rfc2136-axfr, deprecate --rfc2136-tsig-axfr",
+    "reason": "additive: the crd registry, DNAME records, --rfc2136-axfr (the deprecated --rfc2136-tsig-axfr is still accepted at v0.24.0)"
+  },
+  {
+    "version": "0.22",
+    "note": "flags.md › Flags › no-]rfc2136-tsig-axfr | [DEPRECATED: use --rfc2136-axfr] When using the RFC2136 provider, e",
+    "reason": "additive: the crd registry, DNAME records, --rfc2136-axfr (the deprecated --rfc2136-tsig-axfr is still accepted at v0.24.0)"
+  },
+  {
+    "version": "0.22",
+    "note": "flag --rfc2136-tsig-axfr deprecated",
+    "reason": "additive: the crd registry, DNAME records, --rfc2136-axfr (the deprecated --rfc2136-tsig-axfr is still accepted at v0.24.0)"
+  },
+  {
+    "version": "0.22",
+    "note": "chart 1.22.0 (Added): Add crd as a valid registry value and grant the matching RBAC on dnsrecords fo",
+    "reason": "additive: the crd registry, DNAME records, --rfc2136-axfr (the deprecated --rfc2136-tsig-axfr is still accepted at v0.24.0)"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6634): pin smartystreets/assertions. mark gandi provider for removal",
+    "reason": "announcement; Gandi is removed in 0.23 (rule rtz-external-dns-0.23-gandi-provider-removed)"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6206): coredns] unexpected delete when owner is activated",
+    "reason": "a fix: CoreDNS no longer deletes another owner's record when --coredns-strictly-owned is on"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6569): aws] correct hosted zone annotation prefix",
+    "reason": "docs only: the AWS hosted-zone annotation example used the wrong prefix"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6526): source] migrate AnnotationFilter from string to labels.Selector",
+    "reason": "the annotation filter is parsed as a label selector, the grammar the flag always documented"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6542): source] migrate contour, f5, kong, traefik sources to indexer-based filtering",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6445): source] migrate ingress and node sources to Indexers pattern",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6583): source] preserve Skipper custom token file",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6435): support ownership recognition of txt records",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6490): faq] explain how to migrate a hostname between sources",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6378): follow the OpenSSF recommendations for github permissions",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6318): replace GrantBirki/json-yaml-validate action with jq",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6374): replace pre-commit with a SHA-pinned file-hygiene script",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#5821): controller] replace custom SIGTERM handler with NotifyContext",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6455): endpoint] add WithAliasProperty and replace alias string literals",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6371): exoscale] migrate provider to egoscale v3 and apex DNS record handling",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6486): pdns] replace unmaintained ffledgling/pdns-go with joeig/go-powerdns/v3",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6360): use Set structs instead of map[]struct{}",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.22",
+    "note": "v0.22.0 (#6493): source] assert RefObject via ValidateEndpoints opt-in",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.22",
+    "note": "chart 1.22.0 (Added): Add value replicaCount to set the number of external-dns replicas (bounded to",
+    "reason": "chart value replicaCount is new and bounded to 0 or 1 (ExternalDNS has no leader election); before it the chart always rendered one replica"
+  },
+  {
+    "version": "0.22",
+    "note": "chart 1.22.0 (Fixed): RBAC compliance checkbox for dnsendpoints/status #6442",
+    "reason": "Helm chart addition or fix (new value, schema, RBAC grant for a source) — nothing an existing install must change"
+  },
+  {
+    "version": "0.22",
+    "note": "advanced/ttl.md › TTL annotation support › Note: For TTL annotations to work, the external-dns.kubernetes.io/h",
+    "reason": "the TTL page repeating that a TTL annotation needs a hostname annotation; that was always the case"
+  },
+  {
+    "version": "0.22",
+    "note": "tutorials/ionoscloud.md › Cleanup › Optional: Perform the cleanup step only if you no longer need the deployed",
+    "reason": "tutorial cleanup wording, not a product change"
+  },
+  {
+    "version": "0.23",
+    "note": "v0.23.0: It's recommended to try this version with --dry-run=true first, see upgrade instructions.",
+    "reason": "advice to dry-run the new release; every rule's remediation already says when"
+  },
+  {
+    "version": "0.23",
+    "note": "v0.23.0 (General information › Import): enable-legacy-annotation-prefix allows reading _also_ extern",
+    "reason": "the migration aid the 0.22 annotation-prefix rule names (rtz-external-dns-0.22-default-annotation-prefix-ga)"
+  },
+  {
+    "version": "0.23",
+    "note": "annotations/annotations.md › Annotation prefix › The flag is a migration aid and will be removed in a future r",
+    "reason": "the migration aid the 0.22 annotation-prefix rule names (rtz-external-dns-0.22-default-annotation-prefix-ga)"
+  },
+  {
+    "version": "0.23",
+    "note": "v0.23.0 (General information › Import): dry-run is now honored by _ns1_ (#6693) and _alibabacloud_",
+    "reason": "--dry-run is now honoured by ns1 and alibabacloud: a dry run there stops writing, which is what it promised"
+  },
+  {
+    "version": "0.23",
+    "note": "v0.23.0 (General information › Import): On DNSEndpoint, _cloudflare_ providerSpecific names are now",
+    "reason": "Cloudflare providerSpecific names on DNSEndpoint accept the short form; the prefixed form is deprecated, still accepted at v0.24.0"
+  },
+  {
+    "version": "0.23",
+    "note": "tutorials/cloudflare.md › Using CRD source to manage DNS r › Still accepted with any prefix, but now deprecate",
+    "reason": "Cloudflare providerSpecific names on DNSEndpoint accept the short form; the prefixed form is deprecated, still accepted at v0.24.0"
+  },
+  {
+    "version": "0.23",
+    "note": "registry/txt.md › AES Key Rotation › Because it no longer recognizes the record as its own, it refuses to upda",
+    "reason": "AES key rotation guide describing existing behaviour"
+  },
+  {
+    "version": "0.23",
+    "note": "v0.23.0 (#6653): source] skip endpoints with DNS labels over 63 chars in node and pod sources",
+    "reason": "node/pod sources skip a hostname whose DNS label exceeds 63 characters — no provider accepts such a name"
+  },
+  {
+    "version": "0.23",
+    "note": "v0.23.0 (#6545): source] migrate gateway sources to indexer-based filtering",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.23",
+    "note": "v0.23.0 (#6597): oci] set useragent, record call limit",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.23",
+    "note": "v0.23.0 (#6659): flags] correct --default-targets scope in help text",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.23",
+    "note": "v0.23.0 (#6707): provider] drop AWS SDK dependency from ZoneTypeFilter",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.23",
+    "note": "v0.23.0 (#6630): controller] poll for the first reconcile in TestRun instead of a fixed sleep",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.23",
+    "note": "advanced/ttl.md › TTL annotation support › Note: For TTL annotations to work, the external-dns.kubernetes.io/h",
+    "reason": "the TTL page repeating that a TTL annotation needs a hostname annotation; that was always the case"
+  },
+  {
+    "version": "0.23",
+    "note": "tutorials/ionoscloud.md › Cleanup › Optional: Perform the cleanup step only if you no longer need the deployed",
+    "reason": "tutorial cleanup wording, not a product change"
+  },
+  {
+    "version": "0.24",
+    "note": "v0.24.0: It's recommended to try this version with --dry-run=true first, see upgrade instructions.",
+    "reason": "advice to dry-run the new release; every rule's remediation already says when"
+  },
+  {
+    "version": "0.24",
+    "note": "v0.24.0 (General information › Action): Packagers: version ldflags moved to sigs.k8s.io/external-dns",
+    "reason": "affects only people who BUILD ExternalDNS (the version ldflags path); released images are unaffected"
+  },
+  {
+    "version": "0.24",
+    "note": "v0.24.0 (General information › Import): namespace accepts multiple values (--namespace=a,b) for serv",
+    "reason": "additive: --namespace takes several values for service and crd sources (a Go API change for importers only)"
+  },
+  {
+    "version": "0.24",
+    "note": "v0.24.0 (General information › Import): Endpoints without targets are now skipped instead of crashin",
+    "reason": "a fix: an endpoint with no target is skipped instead of crashing the provider"
+  },
+  {
+    "version": "0.24",
+    "note": "v0.24.0 (#6794): gateway] stop applying --annotation-filter to ListenerSets",
+    "reason": "ListenerSets are new in 0.21+ and the filter never applied to Gateway-attached routes; no published record of an annotated Gateway or route changes"
+  },
+  {
+    "version": "0.24",
+    "note": "v0.24.0 (#6765): source] keep RefObjects on endpoints built from --default-targets",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.24",
+    "note": "v0.24.0 (#6366): targetfiltersource] skip network address filtering for non-address records",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.24",
+    "note": "v0.24.0 (#6512): proposal] record rejected multi-provider CRD design",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.24",
+    "note": "v0.24.0 (#6775): endpoint] drop dependency on pkg/events",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.24",
+    "note": "v0.24.0 (#6773): plan] drop go-cmp from HasChanges",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.24",
+    "note": "v0.24.0 (#6789): source] cover legacy compatibility endpoints",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.24",
+    "note": "v0.24.0 (#6637): testifylint] enable require-error checker",
+    "reason": "internal refactor, build, CI, test or code-hygiene change with no flag, default, RBAC or behaviour an operator sees"
+  },
+  {
+    "version": "0.24",
+    "note": "chart 1.24.0 (Added): Add value eventsEmit to set the _Kubernetes_ events _ExternalDNS_ emits and gr",
+    "reason": "additive: the chart's eventsEmit value"
+  },
+  {
+    "version": "0.24",
+    "note": "tutorials/rfc2136.md › Unsigned zone transfers (split-s › rejected at startup rather than silently ignored. Th",
+    "reason": "RFC2136 tutorial for the new --rfc2136-axfr-insecure flag (#6519), which requires --rfc2136-axfr; the flag is new in 0.24, so no existing install sets it"
+  },
+  {
+    "version": "0.24",
+    "note": "advanced/ttl.md › TTL annotation support › Note: For TTL annotations to work, the external-dns.kubernetes.io/h",
+    "reason": "the TTL page repeating that a TTL annotation needs a hostname annotation; that was always the case"
+  },
+  {
+    "version": "0.24",
+    "note": "tutorials/ionoscloud.md › Cleanup › Optional: Perform the cleanup step only if you no longer need the deployed",
+    "reason": "tutorial cleanup wording, not a product change"
+  }
+]

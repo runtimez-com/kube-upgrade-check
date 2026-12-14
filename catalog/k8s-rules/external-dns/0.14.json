@@ -1,0 +1,45 @@
+[
+  {
+    "ruleId": "rtz-external-dns-0.14-awssd-discover-instances-iam",
+    "severity": "MEDIUM",
+    "title": "AWS Cloud Map: ExternalDNS now calls DiscoverInstances — its IAM policy must allow it",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the IAM policy of the ExternalDNS role is not visible from the cluster"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--provider=)?(aws-sd)$"
+    },
+    "quote": "AWSSD: Utilize DiscoverInstances instead of ListInstances",
+    "remediation": "With --provider=aws-sd, 0.14 reads instances through servicediscovery:DiscoverInstances instead of ListInstances. Add servicediscovery:DiscoverInstances to the IAM policy of the role ExternalDNS uses (IRSA / Pod Identity / node role) before upgrading, otherwise every sync fails with AccessDenied and no record changes.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; with --provider=aws-sd its IAM role needs servicediscovery:DiscoverInstances"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.14-ignore-hostname-annotation-kong-traefik",
+    "severity": "MEDIUM",
+    "title": "--ignore-hostname-annotation now also drops hostname annotations on Kong TCPIngress and Traefik IngressRoutes",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^--(?:no-)?(?:ignore-hostname-annotation)(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--source=)?(kong-tcpingress|traefik-proxy)$",
+      "reason": "only an ExternalDNS running the kong-tcpingress / traefik-proxy source reads these objects"
+    },
+    "quote": "Make --ignore-hostname-annotation flag more consistent",
+    "remediation": "Before 0.14.1 the kong-tcpingress and traefik-proxy sources published hostname annotations even with --ignore-hostname-annotation; from 0.14.1 they honour it, so those hostnames stop being published and, with --policy=sync, their records are deleted. Move the hostnames into the objects' own rules/hosts or drop the flag.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; --ignore-hostname-annotation with kong-tcpingress or traefik-proxy drops those hostnames",
+    "introducedIn": [
+      "0.14.1"
+    ]
+  }
+]

@@ -1,0 +1,169 @@
+[
+  {
+    "ruleId": "rtz-external-dns-0.21-gateway-httproute-v1",
+    "severity": "HIGH",
+    "title": "Gateway API sources read Gateway and HTTPRoute v1 — the CRDs must serve v1 (bundle 1.0+)",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "CustomResourceDefinition",
+      "objectName": "^(gateways\\.gateway\\.networking\\.k8s\\.io|httproutes\\.gateway\\.networking\\.k8s\\.io)$",
+      "target": "versions[].name",
+      "value": "^v1$",
+      "reason": "reads the installed Gateway/HTTPRoute CRDs' version names; a CRD without v1 is what the 0.21 sources cannot list"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--source=)?(gateway-httproute|gateway-grpcroute|gateway-tlsroute|gateway-tcproute|gateway-udproute)$",
+      "reason": "only an ExternalDNS running the gateway-httproute / gateway-grpcroute / gateway-tlsroute / gateway-tcproute / gateway-udproute source reads these objects"
+    },
+    "quote": "feat(source/gateway-api)!: migrate Gateway and HTTPRoute to v1",
+    "remediation": "From 0.21 every gateway-* source lists Gateways (and gateway-httproute lists HTTPRoutes) at gateway.networking.k8s.io/v1. Install Gateway API CRDs from bundle v1.0.0 or newer before upgrading, otherwise the sources cannot list and no route hostname is published.",
+    "verifyCommand": "kubectl get crd -o json | jq -r '.items[] | select(.metadata.name | test(\"^(gateways|httproutes)\\\\.gateway\")) | \"\\(.metadata.name) bundle=\\(.metadata.annotations[\"gateway.networking.k8s.io/bundle-version\"] // \"-\") served=\\([.spec.versions[] | select(.served) | .name] | join(\",\"))\"'  # the installed Gateway / HTTPRoute CRDs and the versions they serve; v1 must be listed",
+    "coversNotes": [
+      "sources/gateway-api.md › Supported API Versions › has been deprecated and will be removed from future releases"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.21-istio-networking-v1",
+    "severity": "HIGH",
+    "title": "Istio sources read networking.istio.io/v1 — Istio 1.22+ CRDs are required",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "CustomResourceDefinition",
+      "objectName": "^(gateways\\.networking\\.istio\\.io|virtualservices\\.networking\\.istio\\.io)$",
+      "target": "versions[].name",
+      "value": "^v1$",
+      "reason": "reads the installed Istio Gateway/VirtualService CRDs' version names"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--source=)?(istio-gateway|istio-virtualservice)$",
+      "reason": "only an ExternalDNS running the istio-gateway / istio-virtualservice source reads these objects"
+    },
+    "quote": "feat(source/istio)!: migrate gateway and virtualservice sources to networking.istio.io/v1",
+    "remediation": "From 0.21 the istio-gateway and istio-virtualservice sources list at networking.istio.io/v1, which Istio serves from 1.22. Upgrade Istio (its CRDs) to 1.22 or newer before upgrading ExternalDNS, otherwise the sources cannot list and no Istio hostname is published.",
+    "verifyCommand": "kubectl get crd -o json | jq -r '.items[] | select(.metadata.name | test(\"^(gateways|virtualservices)\\\\.networking\\\\.istio\")) | \"\\(.metadata.name) bundle=\\(.metadata.annotations[\"gateway.networking.k8s.io/bundle-version\"] // \"-\") served=\\([.spec.versions[] | select(.served) | .name] | join(\",\"))\"'  # the installed Istio CRDs and the versions they serve; v1 must be listed"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.21-service-skips-unschedulable-nodes",
+    "severity": "MEDIUM",
+    "title": "The service source stops using cordoned nodes' addresses",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "objectImage": "/external-dns:",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^--(no-exclude-unschedulable|exclude-unschedulable=false)$",
+      "reason": "the ExternalDNS container args do not opt out with --no-exclude-unschedulable; the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--source=)?(service)$",
+      "reason": "only an ExternalDNS running the service source reads these objects"
+    },
+    "quote": "feat(service)!: ignore unschedulable nodes",
+    "remediation": "From 0.21 the service source honours --exclude-unschedulable (default true): NodePort Services no longer include cordoned or draining nodes' addresses, so their records shrink (and lose the node with --policy=sync). Pass --no-exclude-unschedulable to keep them.",
+    "verifyCommand": "kubectl get nodes -o json | jq -r '.items[] | select(.spec.unschedulable == true) | .metadata.name'  # each row is a cordoned node whose address leaves NodePort/headless Service records"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.21-digitalocean-provider-removed",
+    "severity": "HIGH",
+    "title": "DigitalOcean provider is removed — the controller refuses to start",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--provider=)?(digitalocean)$|^--(?:no-)?(?:digitalocean-[a-z-]+)(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "chore(digitalocean)!: remove in-tree provider",
+    "remediation": "--provider=digitalocean and --digitalocean-api-page-size are gone in 0.21; ExternalDNS exits at start if either is set. Move to a DigitalOcean webhook provider before upgrading.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; --provider=digitalocean means it will not start",
+    "coversNotes": [
+      "--provider=digitalocean removed",
+      "flag --digitalocean-api-page-size removed"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.21-cloudfoundry-source-removed",
+    "severity": "HIGH",
+    "title": "Cloud Foundry source is removed — the controller refuses to start",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--source=)?(cloudfoundry)$|^--(?:no-)?(?:cf-api-endpoint|cf-username|cf-password)(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "chore(source)!: remove cloudfoundry support",
+    "remediation": "--source=cloudfoundry and the --cf-api-endpoint / --cf-username / --cf-password flags are gone in 0.21; ExternalDNS exits at start if any is set. Remove them before upgrading.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; cloudfoundry or a --cf-* flag means it will not start",
+    "coversNotes": [
+      "--source=cloudfoundry removed",
+      "flag --cf-api-endpoint removed",
+      "flag --cf-password removed",
+      "flag --cf-username removed"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.21-rfc2136-create-ptr-renamed",
+    "severity": "HIGH",
+    "title": "--rfc2136-create-ptr is replaced by --create-ptr — the controller refuses to start",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^--(?:no-)?(?:rfc2136-create-ptr)(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "feat!: generalize PTR record support from rfc2136 to all providers",
+    "remediation": "--rfc2136-create-ptr no longer exists in 0.21 (ExternalDNS exits at start if it is set). Replace it with --create-ptr, which now works for every provider.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; --rfc2136-create-ptr must become --create-ptr",
+    "coversNotes": [
+      "flag --rfc2136-create-ptr removed"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.21-cli-backend-removed",
+    "severity": "HIGH",
+    "title": "--cli-backend (the 0.20 cobra switch) is removed — the controller refuses to start",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^--cli-backend(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "feat(cli): remove cobra cli support",
+    "remediation": "0.20 accepted --cli-backend=cobra (or EXTERNAL_DNS_CLI=cobra) to parse flags with cobra. 0.21 removes it: --cli-backend is an unknown flag and ExternalDNS exits at start. Remove it (and the env var) before upgrading; the flags themselves are unchanged.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; --cli-backend means it will not start"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.21-endpoint-validation-tightened",
+    "severity": "LOW",
+    "title": "Endpoints are validated before reaching the provider: alias on unsupported types, malformed PTR and SRV targets are rejected",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the agent projects DNSEndpoint names, types and target counts but never a target or a provider-specific property name, so an alias property or a non-IP A/AAAA target cannot be seen, and Service/Ingress-derived endpoints are built at sync time"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "CustomResourceDefinition",
+      "target": "group",
+      "value": "^externaldns\\.k8s\\.io$"
+    },
+    "quote": "feat(endpoint): reject alias property on unsupported record types",
+    "remediation": "From 0.21 an endpoint whose alias property is set on a record type other than A/AAAA/CNAME, a PTR whose name is not a reverse-zone name, an SRV target without the trailing dot, or a non-alias A/AAAA target that is not an IP address is rejected (logged, not sent). Check DNSEndpoint objects that set providerSpecific alias or carry SRV/PTR records before upgrading.",
+    "verifyCommand": "kubectl get dnsendpoints.externaldns.k8s.io -A -o json 2>/dev/null | jq -r '.items[] | . as $o | .spec.endpoints[] | select((.recordType == \"PTR\" and (.dnsName | test(\"in-addr.arpa|ip6.arpa\") | not)) or (.recordType == \"SRV\" and any(.targets[]; endswith(\".\") | not))) | \"\\($o.metadata.namespace)/\\($o.metadata.name) \\(.dnsName) \\(.recordType)\"'  # each row is an endpoint 0.21 rejects",
+    "coversNotes": [
+      "v0.21.0 (#6275): feat(endpoint): validate PTR records in CheckEndpoint",
+      "v0.21.0 (#5534): fix(endpoint): ensure trailing dot to target as required by RFC 2782"
+    ]
+  }
+]
