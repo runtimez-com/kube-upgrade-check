@@ -91,6 +91,46 @@ func TestValidatorCatchesBrokenRules(t *testing.T) {
 			}},
 			"duplicate ruleId",
 		},
+		{
+			"a lifecycle product with no source URL",
+			lifecycleCat(func(p *catalog.LifecycleProduct) { p.Source = "" }),
+			"no source URL",
+		},
+		{
+			"a lifecycle product whose source is not a URL",
+			lifecycleCat(func(p *catalog.LifecycleProduct) { p.Source = "endoflife.date" }),
+			"no source URL",
+		},
+		{
+			"a lifecycle product with no checkedAt",
+			lifecycleCat(func(p *catalog.LifecycleProduct) { p.CheckedAt = "" }),
+			"no checkedAt",
+		},
+		{
+			"a lifecycle product with an unparseable checkedAt",
+			lifecycleCat(func(p *catalog.LifecycleProduct) { p.CheckedAt = "last week" }),
+			"checkedAt \"last week\" does not parse",
+		},
+		{
+			"a lifecycle product with no image patterns",
+			lifecycleCat(func(p *catalog.LifecycleProduct) { p.ImagePatterns = nil }),
+			"no imagePatterns",
+		},
+		{
+			"a lifecycle product whose only pattern is blank",
+			lifecycleCat(func(p *catalog.LifecycleProduct) { p.ImagePatterns = []string{" "} }),
+			"no imagePatterns",
+		},
+		{
+			"a lifecycle cycle whose eol does not parse",
+			lifecycleCat(func(p *catalog.LifecycleProduct) { p.Cycles[0].EOL = "2026-13-45" }),
+			"eol \"2026-13-45\" does not parse",
+		},
+		{
+			"a lifecycle cycle listed twice",
+			lifecycleCat(func(p *catalog.LifecycleProduct) { p.Cycles = append(p.Cycles, p.Cycles[0]) }),
+			"listed twice",
+		},
 	}
 
 	for _, tc := range cases {
@@ -104,5 +144,24 @@ func TestValidatorCatchesBrokenRules(t *testing.T) {
 		if !found {
 			t.Errorf("%s: expected a problem mentioning %q, got %v", tc.name, tc.want, problems)
 		}
+	}
+}
+
+// lifecycleCat is a valid one-product lifecycle catalog with one thing broken by the caller.
+func lifecycleCat(breakIt func(*catalog.LifecycleProduct)) *catalog.Catalog {
+	p := catalog.LifecycleProduct{
+		ID: "postgresql", Name: "PostgreSQL", ImagePatterns: []string{"postgres"},
+		Cycles:    []catalog.LifecycleCycle{{Cycle: "14", EOL: "2026-11-12"}, {Cycle: "18"}},
+		Source:    "https://endoflife.date/postgresql",
+		CheckedAt: "2026-12-11",
+	}
+	breakIt(&p)
+	return &catalog.Catalog{Lifecycles: []catalog.LifecycleProduct{p}}
+}
+
+// A valid lifecycle product, including a cycle with no announced end of life, raises nothing.
+func TestValidatorAcceptsAValidLifecycleProduct(t *testing.T) {
+	if problems := validate(lifecycleCat(func(*catalog.LifecycleProduct) {})); len(problems) > 0 {
+		t.Errorf("a valid lifecycle product was rejected: %v", problems)
 	}
 }

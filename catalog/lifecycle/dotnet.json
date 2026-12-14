@@ -1,0 +1,70 @@
+{
+  "id": "dotnet",
+  "name": ".NET",
+  "imagePatterns": [
+    "dotnet/aspnet",
+    "dotnet/runtime",
+    "dotnet/runtime-deps",
+    "dotnet/sdk"
+  ],
+  "cycles": [
+    {
+      "cycle": "11",
+      "eol": "2028-11-14"
+    },
+    {
+      "cycle": "10",
+      "eol": "2028-11-14"
+    },
+    {
+      "cycle": "9",
+      "eol": "2026-11-10"
+    },
+    {
+      "cycle": "8",
+      "eol": "2026-11-10"
+    },
+    {
+      "cycle": "7",
+      "eol": "2024-05-14"
+    },
+    {
+      "cycle": "6",
+      "eol": "2024-11-12"
+    },
+    {
+      "cycle": "5",
+      "eol": "2022-05-10"
+    },
+    {
+      "cycle": "3.1",
+      "eol": "2022-12-13"
+    },
+    {
+      "cycle": "3.0",
+      "eol": "2020-03-03"
+    },
+    {
+      "cycle": "2.2",
+      "eol": "2019-12-23"
+    },
+    {
+      "cycle": "2.1",
+      "eol": "2021-08-21"
+    },
+    {
+      "cycle": "2.0",
+      "eol": "2018-10-01"
+    },
+    {
+      "cycle": "1.1",
+      "eol": "2019-06-27"
+    },
+    {
+      "cycle": "1.0",
+      "eol": "2019-06-27"
+    }
+  ],
+  "source": "https://endoflife.date/dotnet",
+  "checkedAt": "2026-12-13"
+}

@@ -1,0 +1,23 @@
+{
+  "id": "memcached",
+  "name": "Memcached",
+  "imagePatterns": [
+    "memcached",
+    "bitnami/memcached"
+  ],
+  "cycles": [
+    {
+      "cycle": "1.6"
+    },
+    {
+      "cycle": "1.5",
+      "eol": "2020-03-09"
+    },
+    {
+      "cycle": "1.4",
+      "eol": "2017-07-21"
+    }
+  ],
+  "source": "https://endoflife.date/memcached",
+  "checkedAt": "2026-12-13"
+}

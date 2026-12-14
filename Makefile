@@ -33,9 +33,12 @@ tidy:
 	go mod tidy
 
 # The catalog is vendored into the runtimez backend as well; this file is what the backend's
-# parity test compares against, so regenerate it whenever a catalog file changes.
+# parity test compares against, so regenerate it whenever a catalog file changes. Only the k8s-*
+# families are listed, because only they are vendored (scripts/sync-catalog-to-backend.sh): the
+# lifecycle catalog is this tool's own, and listing it would fail the backend's parity test on
+# files the sync never copies.
 checksums:
-	@cd catalog && find . -name '*.json' | LC_ALL=C sort | xargs shasum -a 256 > CHECKSUMS && \
+	@cd catalog && find ./k8s-* -name '*.json' | LC_ALL=C sort | xargs shasum -a 256 > CHECKSUMS && \
 	  sed -i.bak 's|  \./|  |' CHECKSUMS && rm -f CHECKSUMS.bak && \
 	  echo "wrote catalog/CHECKSUMS ($$(wc -l < CHECKSUMS | tr -d ' ') files)"
 

@@ -1,0 +1,64 @@
+{
+  "id": "redis",
+  "name": "Redis",
+  "imagePatterns": [
+    "redis",
+    "bitnami/redis",
+    "bitnami/redis-cluster",
+    "bitnami/redis-sentinel"
+  ],
+  "cycles": [
+    {
+      "cycle": "8.12"
+    },
+    {
+      "cycle": "8.10"
+    },
+    {
+      "cycle": "8.8",
+      "eol": "2027-01-29"
+    },
+    {
+      "cycle": "8.6",
+      "eol": "2026-11-25"
+    },
+    {
+      "cycle": "8.4",
+      "eol": "2026-08-10"
+    },
+    {
+      "cycle": "8.2",
+      "eol": "2030-09-01"
+    },
+    {
+      "cycle": "8.0",
+      "eol": "2026-12-01"
+    },
+    {
+      "cycle": "7.4",
+      "eol": "2029-12-01"
+    },
+    {
+      "cycle": "7.2",
+      "eol": "2029-12-01"
+    },
+    {
+      "cycle": "7.0",
+      "eol": "2024-07-29"
+    },
+    {
+      "cycle": "6.2",
+      "eol": "2027-04-01"
+    },
+    {
+      "cycle": "6.0",
+      "eol": "2022-05-31"
+    },
+    {
+      "cycle": "5.0",
+      "eol": "2022-04-27"
+    }
+  ],
+  "source": "https://endoflife.date/redis",
+  "checkedAt": "2026-12-13"
+}

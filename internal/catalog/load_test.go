@@ -26,6 +26,7 @@ func TestLoadEmbedded(t *testing.T) {
 		{"addons", len(c.Addons), 7},
 		{"adoption", len(c.AdoptionRules), 13},
 		{"generated rules", len(c.GeneratedRules), 149},
+		{"lifecycle products", len(c.Lifecycles), 22},
 	}
 	for _, ch := range checks {
 		if ch.got < ch.min {
@@ -182,5 +183,33 @@ func TestCodedCheckMustNameAnImplementedCheck(t *testing.T) {
 	r.Detection.Target = "no-such-check"
 	if err := r.Validate(); err == nil {
 		t.Errorf("an unknown coded check must be rejected")
+	}
+}
+
+// The end-of-life catalog must carry every product the feature promises, each with something to
+// match and something to date. A product that loads empty would never produce a finding, and
+// nothing else would notice.
+func TestLifecycleCatalogCoversThePromisedProducts(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]LifecycleProduct{}
+	for _, p := range c.Lifecycles {
+		byID[p.ID] = p
+	}
+	for _, id := range []string{
+		"nodejs", "python", "eclipse-temurin", "amazon-corretto", "openjdk", "go", "ruby", "php",
+		"dotnet", "postgresql", "mysql", "mariadb", "redis", "valkey", "mongodb", "elasticsearch",
+		"opensearch", "clickhouse", "kafka", "rabbitmq", "memcached", "cassandra",
+	} {
+		p, ok := byID[id]
+		if !ok {
+			t.Errorf("lifecycle/%s.json is missing", id)
+			continue
+		}
+		if p.Name == "" || len(p.ImagePatterns) == 0 || len(p.Cycles) == 0 || p.Source == "" || p.CheckedAt == "" {
+			t.Errorf("lifecycle %s is incomplete: %+v", id, p)
+		}
 	}
 }

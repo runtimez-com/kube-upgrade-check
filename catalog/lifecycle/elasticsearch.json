@@ -1,0 +1,62 @@
+{
+  "id": "elasticsearch",
+  "name": "Elasticsearch",
+  "imagePatterns": [
+    "elasticsearch",
+    "bitnami/elasticsearch"
+  ],
+  "cycles": [
+    {
+      "cycle": "9.6"
+    },
+    {
+      "cycle": "9.5"
+    },
+    {
+      "cycle": "9.4",
+      "eol": "2026-12-07"
+    },
+    {
+      "cycle": "9.3",
+      "eol": "2026-08-04"
+    },
+    {
+      "cycle": "9.2",
+      "eol": "2026-05-05"
+    },
+    {
+      "cycle": "9.1",
+      "eol": "2026-02-03"
+    },
+    {
+      "cycle": "8.19",
+      "eol": "2027-07-15"
+    },
+    {
+      "cycle": "8.18",
+      "eol": "2025-10-21"
+    },
+    {
+      "cycle": "9.0",
+      "eol": "2025-10-23"
+    },
+    {
+      "cycle": "8.17",
+      "eol": "2025-08-12"
+    },
+    {
+      "cycle": "8.16",
+      "eol": "2025-04-15"
+    },
+    {
+      "cycle": "7",
+      "eol": "2026-01-15"
+    },
+    {
+      "cycle": "6",
+      "eol": "2022-02-10"
+    }
+  ],
+  "source": "https://endoflife.date/elasticsearch",
+  "checkedAt": "2026-12-13"
+}

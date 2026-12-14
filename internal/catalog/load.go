@@ -25,6 +25,8 @@ type Catalog struct {
 	Addons           []Addon
 	AdoptionRules    []AdoptionRule
 	GeneratedRules   []GeneratedRule
+	// Lifecycles is the end-of-life catalog: one entry per runtime or data service.
+	Lifecycles []LifecycleProduct
 
 	// deprecationByKey and lifecycleByKey are the lookup indexes built at load time.
 	deprecationByKey map[string]DeprecationRule
@@ -96,6 +98,9 @@ func loadFS(fsys fs.FS, root string) (*Catalog, error) {
 		c.Addons = append(c.Addons, a)
 	}
 	sort.Slice(c.Addons, func(i, j int) bool { return c.Addons[i].AddonID < c.Addons[j].AddonID })
+	if c.Lifecycles, err = loadLifecycles(fsys, root); err != nil {
+		return nil, err
+	}
 	if c.GeneratedRules, err = loadGeneratedRules(fsys, root); err != nil {
 		return nil, err
 	}
@@ -178,6 +183,33 @@ func (c *Catalog) StaleAddons(ids []string, now time.Time, staleAfterDays int) [
 	}
 	sort.Strings(stale)
 	return stale
+}
+
+// loadLifecycles reads catalog/lifecycle/, directory-scanned like the add-ons so that adding a
+// product is a file, not a code change. An id is required here because it names the product in
+// rule ids; everything else is the validator's to judge, so one bad file is reported alongside
+// the rest instead of stopping the load.
+func loadLifecycles(fsys fs.FS, root string) ([]LifecycleProduct, error) {
+	entries, err := fs.ReadDir(fsys, path(root, "lifecycle"))
+	if err != nil {
+		return nil, fmt.Errorf("read lifecycle: %w", err)
+	}
+	var out []LifecycleProduct
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		var p LifecycleProduct
+		if err := readJSON(fsys, path(root, "lifecycle/"+e.Name()), &p); err != nil {
+			return nil, err
+		}
+		if p.ID == "" {
+			return nil, fmt.Errorf("lifecycle/%s: missing id", e.Name())
+		}
+		out = append(out, p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
 }
 
 func readJSON(fsys fs.FS, name string, out any) error {

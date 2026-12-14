@@ -300,3 +300,32 @@ type AdoptionRule struct {
 type adoptionFile struct {
 	Rules []AdoptionRule `json:"rules"`
 }
+
+// ---------- lifecycle/*.json ----------
+
+// LifecycleProduct is one runtime or data service whose release cycles reach end of life on
+// published dates: PostgreSQL, Node.js, Redis. It answers a different question from every other
+// catalog here: not "what breaks on this Kubernetes upgrade" but "what in this cluster no longer
+// gets security fixes". The dates are read from image tags, so no upgrade plan shows them.
+//
+// Named apart from Lifecycle, which is the API detector table's row.
+type LifecycleProduct struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// ImagePatterns are compared with an image repository's last path segment and its last two
+	// segments ("postgres", "bitnami/postgresql"), so a registry prefix or a mirror does not hide
+	// the product.
+	ImagePatterns []string         `json:"imagePatterns"`
+	Cycles        []LifecycleCycle `json:"cycles"`
+	// Source is the page the dates were read from, and CheckedAt when. Every date in a report
+	// carries both, so a reader can check it without trusting the tool.
+	Source    string `json:"source"`
+	CheckedAt string `json:"checkedAt"`
+}
+
+// LifecycleCycle is one release cycle ("14", "6.2", "3.12"). EOL is a YYYY-MM-DD date; empty means
+// the publisher has not announced one yet, which is a supported cycle, not an unknown one.
+type LifecycleCycle struct {
+	Cycle string `json:"cycle"`
+	EOL   string `json:"eol,omitempty"`
+}
