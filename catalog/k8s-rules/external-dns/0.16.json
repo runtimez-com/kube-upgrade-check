@@ -1,0 +1,28 @@
+[
+  {
+    "ruleId": "rtz-external-dns-0.16-route53-aaaa-alias-default",
+    "severity": "MEDIUM",
+    "title": "Route53: AAAA alias records are created next to every A alias",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "objectImage": "/external-dns:",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "(?i)^--exclude-record-types=.*AAAA|^AAAA$|^--managed-record-types(=|$)",
+      "reason": "the ExternalDNS container args lack --exclude-record-types=AAAA; the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--provider=)?(aws)$",
+      "reason": "only an ExternalDNS running --provider=aws is affected"
+    },
+    "quote": "Starting with this version, it will create AAAA Alias records in AWS Route53 by default (PR #5111).",
+    "remediation": "From 0.16 the AWS provider creates an AAAA alias next to each A alias (for example a Service behind an IPv4-only load balancer). Clients that prefer IPv6 then resolve an AAAA that may not route. If the targets are IPv4-only, add --exclude-record-types=AAAA before upgrading.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; with --provider=aws and IPv4-only targets, add --exclude-record-types=AAAA",
+    "coversNotes": [
+      "v0.16.0: This behavior can be disabled with the following command line parameter: --exclude-record-t"
+    ]
+  }
+]

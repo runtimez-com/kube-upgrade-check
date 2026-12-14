@@ -1,0 +1,58 @@
+[
+  {
+    "ruleId": "rtz-external-dns-0.12-azure-txt-wildcard-replacement",
+    "severity": "MEDIUM",
+    "title": "Azure DNS with the TXT registry needs --txt-wildcard-replacement for wildcard hostnames",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "objectImage": "/external-dns:",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^--txt-wildcard-replacement(=|$)",
+      "reason": "the ExternalDNS container args lack --txt-wildcard-replacement; the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--provider=)?(azure)$",
+      "reason": "only an ExternalDNS running --provider=azure is affected"
+    },
+    "quote": "Azure DNS provider would require --txt-wildcard-replacement flag.",
+    "remediation": "From 0.12 the TXT registry writes record-type-prefixed ownership records, and Azure DNS rejects a TXT name that contains the `*` of a wildcard hostname. If any hostname this ExternalDNS publishes on Azure DNS is a wildcard (`*.example.com`), add --txt-wildcard-replacement=<a DNS-safe string such as any> before upgrading, otherwise the ownership record cannot be written and the wildcard record is never managed. Installs with no wildcard hostname can ignore this.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; with --provider=azure and a wildcard hostname, --txt-wildcard-replacement must be set"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.12-txt-registry-new-format",
+    "severity": "INFO",
+    "title": "0.12 introduces the record-type TXT ownership format — the legacy format is dropped in 0.18",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "whether the hop starts before 0.12 (the only case this matters) is not visible to a rule; --registry=txt is the chart default, so its presence says nothing"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].image",
+      "value": "(^|/)(external-dns/external-dns|bitnami/external-dns)([:@]|$)"
+    },
+    "quote": "Registry record type",
+    "remediation": "From 0.12 the TXT registry writes a second, record-type-prefixed ownership record (for example `a-www…`) next to the legacy one. Releases up to v0.24.0 still READ the legacy record as a fallback (except for AAAA records) and migrate owned records to the new format, but from 0.18 they no longer write or delete legacy records. A hop from before 0.12 should still follow the vendor's advice (run v0.13.5 once with --once) — see the 0.13 and 0.18 rules.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; the TXT registry is the default when --registry is absent",
+    "coversNotes": [
+      "v0.12.2 (#2913): Handle the migration to the new TXT format: missing records to be created separatel"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.12-conflict-prefers-ip-targets",
+    "severity": "LOW",
+    "title": "When two objects claim one hostname, an IP target now wins over a hostname target",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "needs every published hostname across Services, Ingresses and routes compared with each other, which no single rule predicate does"
+    },
+    "quote": "fix: prefer IP addresses as \"less\" when comparing endpoints",
+    "remediation": "The commit is marked breaking in git (0c8f6a69, \"feat!: handle IP address comparison\"): when two sources publish the same name with different targets, ExternalDNS keeps the \"lesser\" target set, and from 0.12.1 an IP address always sorts before a hostname, and IPs sort numerically (before, plain string order let `1-2-3-4.example.com` beat `1.2.3.4`). A name claimed by both a LoadBalancer Service with an IP and an object resolving to a hostname can flip from a CNAME to an A record. Give each hostname a single owner object.",
+    "verifyCommand": "kubectl get svc,ing -A -o json | jq -r '[.items[] | (.metadata.annotations // {}) | to_entries[] | select(.key | test(\"external-dns(.alpha)?.kubernetes.io/hostname\")) | .value | split(\",\")[]] | group_by(.) | .[] | select(length != 1) | .[0]'  # each row is a hostname annotated on more than one Service/Ingress"
+  }
+]

@@ -1,0 +1,26 @@
+[
+  {
+    "ruleId": "rtz-external-dns-0.10-ingress-networking-v1",
+    "severity": "MEDIUM",
+    "title": "ExternalDNS reads Ingresses through networking.k8s.io/v1 — Kubernetes 1.19+ and an RBAC grant on that group are required",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the ExternalDNS ClusterRole is not collected, so whether it grants networking.k8s.io ingresses cannot be read"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].image",
+      "value": "(^|/)(external-dns/external-dns|bitnami/external-dns)([:@]|$)"
+    },
+    "quote": "`v0.10.0`: use of `networking.k8s.io/ingresses` instead of `extensions/ingresses` (see #2281)",
+    "remediation": "From 0.10 the ingress source lists Ingresses from networking.k8s.io/v1 (the vendor matrix: 0.10 and later need Kubernetes 1.19 or newer). If ExternalDNS runs the ingress source from a hand-maintained manifest, make sure its ClusterRole grants get/list/watch on ingresses in the networking.k8s.io API group (the Helm chart and the kustomize manifests already do); a ClusterRole that only grants extensions/ingresses leaves the source unable to list, and no Ingress hostname is published.",
+    "verifyCommand": "kubectl get clusterrole -o json | jq -r '.items[] | select(.metadata.name | test(\"external-dns\")) | \"\\(.metadata.name) ingresses=\\([.rules[] | select((.resources // []) | index(\"ingresses\")) | (.apiGroups // []) | join(\",\")] | join(\";\"))\"'  # each row is an ExternalDNS ClusterRole and the API groups it grants ingresses on; networking.k8s.io must be listed",
+    "coversNotes": [
+      "v0.10.2 (#2413): Only add cluster role permissions for enabled sources",
+      "v0.10.2 (#2248): Add Istio permissions to cluster role",
+      "chart 1.8.0 (Changed): Fix RBAC for istio-virtualservice source when istio-gateway isn't also added.",
+      "v0.10.1 (#2351): kustomize: Grant watch nodes instead of get"
+    ]
+  }
+]

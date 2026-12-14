@@ -1,0 +1,162 @@
+[
+  {
+    "ruleId": "rtz-external-dns-0.18-service-endpointslices-rbac",
+    "severity": "HIGH",
+    "title": "The service source reads EndpointSlices — the ClusterRole must grant discovery.k8s.io/endpointslices",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the ExternalDNS ClusterRole is not collected, so the endpointslices grant cannot be read"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--source=)?(service)$"
+    },
+    "quote": ":warning: This release requires a RBAC update on `endpointslices`. It will be included in the next Chart release, see #5493.",
+    "remediation": "From 0.18 the service source reads discovery.k8s.io EndpointSlices instead of Endpoints (headless Services and --publish-*-addresses depend on it), and the vendor matrix moves: 0.18+ needs Kubernetes 1.21+, while 0.10–0.17 is not supported on Kubernetes 1.33+. Grant get/list/watch on endpointslices in the discovery.k8s.io API group to the ExternalDNS ClusterRole before upgrading (chart 1.18.0+ does it); without it the service source cannot list and Service records stop updating.",
+    "verifyCommand": "kubectl get clusterrole -o json | jq -r '.items[] | select(.metadata.name | test(\"external-dns\")) | \"\\(.metadata.name) endpointslices=\\([.rules[] | select((.resources // []) | index(\"endpointslices\")) | (.verbs // []) | join(\",\")] | join(\";\"))\"'  # each row is an ExternalDNS ClusterRole; endpointslices must list get,list,watch",
+    "coversNotes": [
+      "README compatibility: v0.18.0: use of discovery.k8s.io/endpointslices instead of endpoints (see #549",
+      "chart 1.18.0 (Changed): Update RBAC for Service source to support EndpointSlices."
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.18-txt-new-format-only-flag-removed",
+    "severity": "HIGH",
+    "title": "--txt-new-format-only is removed — the controller refuses to start",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^--(?:no-)?(?:txt-new-format-only)(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": ":warning: The CLI flag `--txt-new-format-only` has been removed. Now it's the only format supported, see #5172",
+    "remediation": "Remove --txt-new-format-only from the args before upgrading; it is an unknown flag from 0.18 and ExternalDNS exits at start. The behaviour it selected (new-format TXT records only) is now the only one.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; --txt-new-format-only means it will not start",
+    "coversNotes": [
+      "flag --txt-new-format-only removed"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.18-txt-legacy-format-dropped",
+    "severity": "LOW",
+    "title": "The TXT registry stops writing and deleting legacy-format ownership records",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the TXT ownership records live in the DNS provider, not in the cluster"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].image",
+      "value": "(^|/)(external-dns/external-dns|bitnami/external-dns)([:@]|$)"
+    },
+    "quote": ":warning: The CLI flag `--txt-new-format-only` has been removed. Now it's the only format supported, see #5172",
+    "remediation": "From 0.18 the TXT registry writes only record-type-prefixed ownership records and no longer deletes the legacy ones, so legacy TXT records are left behind as orphans when their record is deleted (remove them by hand; the vendor's scripts/aws-cleanup-legacy-txt-records.py does it on Route53). Ownership is still read from a legacy record as a fallback (registry/txt at v0.24.0) and owned records are migrated automatically — EXCEPT AAAA records, which must have a new-format TXT record: if the installed version is older than 0.12, run a 0.12–0.17 release for one full sync first (vendor: v0.13.5 --once).",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload; its image tag is the version the hop starts from"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.18-headless-internal-ipv6-not-published",
+    "severity": "MEDIUM",
+    "title": "Headless Services published by node address no longer include internal IPv6 unless --expose-internal-ipv6 is set",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "objectImage": "/external-dns:",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^--expose-internal-ipv6(=true)?$",
+      "reason": "the ExternalDNS container args lack --expose-internal-ipv6; the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--source=)?(service)$",
+      "reason": "only an ExternalDNS running the service source reads these objects"
+    },
+    "quote": "fix(source): expose internal ipv6 flag on headless service",
+    "remediation": "Up to 0.17 a headless Service using the NodeExternalIP endpoints-type got its nodes' internal IPv6 addresses unconditionally; from 0.18 (#5399) only with --expose-internal-ipv6 (effective default false). Pass --expose-internal-ipv6 to keep them; from 0.19 the same flag also governs NodePort Services.",
+    "verifyCommand": "kubectl get svc -A -o json | jq -r '.items[] | select(.spec.clusterIP == \"None\") | select(.metadata.annotations // {} | to_entries | any(.key | test(\"endpoints-type\"))) | \"\\(.metadata.namespace)/\\(.metadata.name)\"'  # each row is a headless Service published by node address"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.18-metrics-renamed",
+    "severity": "MEDIUM",
+    "title": "Per-record-type metrics are replaced by labelled vectors",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "dashboards and alert rules that read ExternalDNS metrics are outside the cluster inventory"
+    },
+    "quote": ":warning: The exposed metrics has been significantly changed. You'll need to update your observability stack accordingly, see #5516",
+    "remediation": "0.18 replaces the per-type gauges (external_dns_registry_a_records, …_aaaa_records, external_dns_source_a_records, …, external_dns_controller_verified_a_records / _aaaa_records) with one gauge per family carrying a record_type label (external_dns_registry_records, external_dns_source_records, external_dns_controller_verified_records). Update dashboards and alerts before upgrading or they go silent."
+  },
+  {
+    "ruleId": "rtz-external-dns-0.18-unmaintained-providers-removed",
+    "severity": "HIGH",
+    "title": "IBM Cloud, Tencent Cloud and UltraDNS providers are removed — the controller refuses to start",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--provider=)?(ibmcloud|tencentcloud|ultradns)$|^--(?:no-)?(?:ibmcloud-[a-z-]+|tencent-cloud-[a-z-]+)(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "chore!: remove unmaintained providers",
+    "remediation": "These in-tree providers and their --ibmcloud-* / --tencent-cloud-* flags are gone in 0.18; ExternalDNS exits at start if any is set. Move the zones to a webhook provider before upgrading, or stay on 0.17.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; any of these providers or flags means it will not start",
+    "coversNotes": [
+      "v0.18.0: This release remove _in-tree_ support for ibmcloud, tencentcloud & ultradns. Users needing",
+      "--provider=ibmcloud removed",
+      "--provider=tencentcloud removed",
+      "--provider=ultradns removed",
+      "flag --ibmcloud-config-file removed",
+      "flag --ibmcloud-proxied removed",
+      "flag --tencent-cloud-config-file removed",
+      "flag --tencent-cloud-zone-type removed"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.18-default-targets-only-when-source-has-none",
+    "severity": "MEDIUM",
+    "title": "--default-targets now applies only to endpoints whose source provides no target",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^--default-targets(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": ":information_source: The change on `default-targets` behavior provide a mitigation strategy, if you need it, see #5316",
+    "remediation": "Before 0.18, --default-targets replaced the targets of EVERY endpoint. From 0.18 an endpoint keeps the targets its source provides (a Service's load balancer, an Ingress status) and the default targets fill in only where the source has none, so records that pointed at the default targets move to the source's own addresses. To keep the old behaviour pass --force-default-targets (deprecated, for migration).",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; with --default-targets, records follow the source's targets unless --force-default-targets is set",
+    "coversNotes": [
+      "flags.md › Flags › no-]force-default-targets | Force the application of --default-targets, overriding any targ"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.18-cloudflare-custom-hostname-ca-default",
+    "severity": "LOW",
+    "title": "Cloudflare custom hostnames: the default certificate authority changes from google to Cloudflare's default",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "objectImage": "/external-dns:",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^--cloudflare-custom-hostnames-certificate-authority(=|$)",
+      "reason": "the ExternalDNS container args lack --cloudflare-custom-hostnames-certificate-authority; the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^--cloudflare-custom-hostnames(=true)?$",
+      "reason": "only Cloudflare custom hostnames request a certificate"
+    },
+    "quote": "feat(cloudflare): change defaultCA from google to empty string",
+    "remediation": "With --cloudflare-custom-hostnames, new custom hostnames are no longer requested from Google Trust Services but from Cloudflare's default CA. Set --cloudflare-custom-hostnames-certificate-authority=google to keep the old issuer (CAA records that only allow pki.goog would otherwise block issuance).",
+    "coversNotes": [
+      "flag --cloudflare-custom-hostnames-certificate-authority default changed \"google\" -> \"none\""
+    ]
+  }
+]

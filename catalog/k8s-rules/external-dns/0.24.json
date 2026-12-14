@@ -1,0 +1,155 @@
+[
+  {
+    "ruleId": "rtz-external-dns-0.24-tcproute-v1",
+    "severity": "HIGH",
+    "title": "gateway-tcproute reads TCPRoute v1 — Gateway API CRDs from bundle 1.6 are required",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "CustomResourceDefinition",
+      "objectName": "^(tcproutes\\.gateway\\.networking\\.k8s\\.io)$",
+      "target": "versions[].name",
+      "value": "^v1$",
+      "reason": "reads the installed TCPRoute CRD's version names"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--source=)?(gateway-tcproute)$",
+      "reason": "only an ExternalDNS running the gateway-tcproute source reads these objects"
+    },
+    "quote": ":warning: `gateway-tcproute` source now watches TCPRoute `v1` (#6755).",
+    "remediation": "From 0.24 the gateway-tcproute source watches TCPRoutes at gateway.networking.k8s.io/v1, which Gateway API serves from bundle v1.6.0. Install the v1.6+ CRDs before upgrading, otherwise the source cannot list and no TCPRoute hostname is published.",
+    "verifyCommand": "kubectl get crd -o json | jq -r '.items[] | select(.metadata.name | test(\"^tcproutes\\\\.gateway\")) | \"\\(.metadata.name) bundle=\\(.metadata.annotations[\"gateway.networking.k8s.io/bundle-version\"] // \"-\") served=\\([.spec.versions[] | select(.served) | .name] | join(\",\"))\"'  # the installed TCPRoute CRD and the versions it serves; v1 must be listed"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.24-skipper-routegroup-crd-required",
+    "severity": "HIGH",
+    "title": "skipper-routegroup now needs the RouteGroup CRD installed and --skipper-routegroup-groupversion is gone",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^--(?:no-)?(?:skipper-routegroup-groupversion)(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": ":warning: `skipper-routegroup` source now uses informers (#6714): the RouteGroup CRD must be installed.",
+    "remediation": "0.24 removes --skipper-routegroup-groupversion (ExternalDNS exits at start if it is set) and watches RouteGroups through an informer, which fails without the routegroups.zalando.org CRD. Remove the flag, make sure the CRD is installed, and replace .Metadata.Name with .Name in --fqdn-template (the .Metadata form is deprecated).",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; --skipper-routegroup-groupversion means it will not start; kubectl get crd routegroups.zalando.org -o name  # must print the CRD when --source=skipper-routegroup",
+    "coversNotes": [
+      "flag --skipper-routegroup-groupversion removed",
+      "sources/skipper-routegroup.md › FQDN templates › The .Metadata prefix ({{.Metadata.Name}}) still resolves but"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.24-dnsendpoint-admission-validation",
+    "severity": "MEDIUM",
+    "title": "DNSEndpoint and DNSRecord CRDs validate at admission — invalid objects can no longer be updated",
+    "detection": {
+      "kind": "CODED_CHECK",
+      "objectKind": "DNSEndpoint",
+      "target": "external-dns-dnsendpoint-0.24-schema",
+      "reason": "reads each endpoint's DNS name, record type, TTL, target count / lengths / trailing dots, set identifier and provider-specific lengths the agent projects from S2 (the org's ExternalDNS collection toggle); a DNSEndpoint synced by an older agent is not judged. DNSRecords are written by ExternalDNS itself, which builds only what the schema accepts, so they are not checked"
+    },
+    "quote": ":warning: `DNSEndpoint` and `DNSRecord` CRDs are now validated at admission (#6620).",
+    "remediation": "Re-apply the 0.24 CRDs (chart 1.24.0 ships them under crds/, which helm upgrade never updates, so apply them by hand). From then an existing DNSEndpoint that breaks the new schema cannot be updated until it is fixed: recordType must be one of A, AAAA, CNAME, DNAME, MX, NAPTR, NS, PTR, SRV, TLSA, TXT; dnsName must be a DNS name of at most 253 characters (PTR names under in-addr.arpa / ip6.arpa); recordTTL 0–2147483647; at most 1000 endpoints and 1000 targets (1–4096 characters each); SRV and NAPTR targets must end with a dot. Fix the objects the command lists before re-applying the CRDs.",
+    "verifyCommand": "kubectl get dnsendpoints.externaldns.k8s.io -A -o json 2>/dev/null | jq -r '.items[] | . as $o | .spec.endpoints[] | select((.recordType | IN(\"A\",\"AAAA\",\"CNAME\",\"DNAME\",\"MX\",\"NAPTR\",\"NS\",\"PTR\",\"SRV\",\"TLSA\",\"TXT\") | not) or ((.recordType == \"SRV\" or .recordType == \"NAPTR\") and any(.targets[]; endswith(\".\") | not)) or (.recordType == \"PTR\" and (.dnsName | test(\"in-addr.arpa|ip6.arpa\") | not))) | \"\\($o.metadata.namespace)/\\($o.metadata.name) \\(.dnsName) \\(.recordType)\"'  # each row is an endpoint the 0.24 schema rejects",
+    "coversNotes": [
+      "chart 1.24.0 (Changed): Update bundled DNSEndpoint and DNSRecord CRDs with admission validation. #66"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.24-httproute-hostname-annotation-suppresses-listener",
+    "severity": "MEDIUM",
+    "title": "Gateway routes: a hostname annotation or FQDN template replaces the listener hostname",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "routes without spec.hostnames that rely on the listener fallback cannot be told apart from the projection, and --fqdn-template affects every such route; the hint names the annotated HTTP/GRPC/TLS routes"
+    },
+    "scope": {
+      "kind": "ANNOTATION_KEY_PRESENT",
+      "objectKind": "HTTPRoute|GRPCRoute|TLSRoute",
+      "target": "external-dns.kubernetes.io/hostname"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--source=)?(gateway-httproute|gateway-grpcroute|gateway-tlsroute)$",
+      "reason": "only an ExternalDNS running the gateway-httproute / gateway-grpcroute / gateway-tlsroute source reads these objects"
+    },
+    "quote": ":information_source: _gateway-httproute_: a hostname from annotation or FQDN template now suppresses the listener hostname fallback (#6746).",
+    "remediation": "Before 0.24 a route without spec.hostnames also got a record for its parent listener's hostname (often a wildcard) in addition to the annotation's or --fqdn-template's hostname. From 0.24 (shared route code, so HTTPRoute, GRPCRoute and TLSRoute alike) the annotation or template wins alone, and with --policy=sync the listener-derived records are deleted. Add the listener hostnames to the annotation if clients still use them.",
+    "verifyCommand": "kubectl get httproutes -A -o json 2>/dev/null | jq -r '.items[] | select(.metadata.annotations[\"external-dns.kubernetes.io/hostname\"] != null) | select((.spec.hostnames // []) | length == 0) | \"\\(.metadata.namespace)/\\(.metadata.name)\"'  # each row is an HTTPRoute that loses its listener-hostname record"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.24-scaleway-alias",
+    "severity": "MEDIUM",
+    "title": "Scaleway: apex CNAMEs become ALIAS records and existing ALIAS records are now managed",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--registry=)?(noop)$",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--provider=)?(scaleway)$",
+      "reason": "only an ExternalDNS running --provider=scaleway is affected"
+    },
+    "quote": ":information_source: _scaleway_: `ALIAS` records are now read back, and apex `CNAME` are created as `ALIAS` (#6543).",
+    "remediation": "From 0.24 the Scaleway provider reads ALIAS records back and writes an apex CNAME as ALIAS. With --registry=noop (no ownership records) and --policy=sync, ALIAS records created outside ExternalDNS can be updated or deleted. Switch to the TXT registry or --policy=upsert-only before upgrading.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; --provider=scaleway with --registry=noop and --policy=sync can touch foreign ALIAS records"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.24-kubeconfig-server-honoured",
+    "severity": "MEDIUM",
+    "title": "$KUBECONFIG and --server are now honoured in-cluster",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^--server(=.+|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": ":information_source: `$KUBECONFIG` is now honored, and `--server` is no longer ignored in-cluster (#6736).",
+    "remediation": "Before 0.24 an in-cluster ExternalDNS used the service-account config and ignored --server and $KUBECONFIG. From 0.24 they are applied (an explicit --kubeconfig already was), so a leftover --server (or a KUBECONFIG env var in the pod) now points ExternalDNS at that API server. Remove them unless that is intended.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; --server is now used in-cluster; kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[].env[]? | select(.name == \"KUBECONFIG\") | .name] | join(\",\"))\"'  # a KUBECONFIG env name is now honoured"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.24-coredns-txt-orphans",
+    "severity": "LOW",
+    "title": "CoreDNS: deleting a record now deletes its TXT entry — older orphans remain",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--provider=)?(coredns)$",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": ":information_source: _coredns_: deleting a record now also deletes its TXT registry entry (#6747).",
+    "remediation": "Earlier versions left the TXT ownership entry in etcd when they deleted a record. 0.24 cleans up new deletions only; remove the orphaned TXT entries left by earlier versions from etcd by hand.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; with --provider=coredns, old TXT orphans remain in etcd"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.24-chart-webhook-security-context",
+    "severity": "MEDIUM",
+    "title": "Helm chart 1.24: the webhook sidecar runs read-only, without capabilities or privilege escalation",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the chart's webhook securityContext default only matters for a webhook image that writes to its filesystem or needs a capability, which is not visible"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].image",
+      "value": "(^|/)(external-dns/external-dns|bitnami/external-dns)([:@]|$)"
+    },
+    "quote": "Default `provider.webhook.securityContext` to no privilege escalation, no capabilities and a read-only root filesystem, like the `external-dns` container, so the `Pod` meets the _restricted_ Pod Security Standard. #6785 @LorbusChris",
+    "remediation": "Chart 1.24.0 gives the webhook provider sidecar a read-only root filesystem and drops all capabilities. A webhook image that writes to its filesystem (a cache, a temp file) or binds a low port fails after helm upgrade; set provider.webhook.securityContext (or mount an emptyDir) in the values for it.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | \"\\(.name)=\\(.image)\"] | join(\" \"))\"'  # each row is an ExternalDNS pod and its containers; a second container is the webhook sidecar"
+  }
+]

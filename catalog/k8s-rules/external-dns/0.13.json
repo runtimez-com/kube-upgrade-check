@@ -1,0 +1,151 @@
+[
+  {
+    "ruleId": "rtz-external-dns-0.13-txt-migration-run-0-13-5-once",
+    "severity": "MEDIUM",
+    "title": "Upgrading from before 0.12 with the TXT registry: run v0.13.5 once first",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the installed version a hop STARTS from is not visible to a rule; whether it is older than 0.12 decides this"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].image",
+      "value": "(^|/)(external-dns/external-dns|bitnami/external-dns)([:@]|$)"
+    },
+    "quote": "Users upgrading from versions < v0.12.0 with the txt registry (--registry=txt) to this release should run v0.13.5 at least once (--once) to avoid #3876",
+    "remediation": "Only if the installed ExternalDNS is older than 0.12 and uses the TXT registry (the default): the vendor asks to run v0.13.5 once with --once (same flags) before upgrading further, so every owned record gets its new-format TXT record (issue #3876). Later releases still read the legacy record as a fallback, except for AAAA records: an AAAA record owned only through a legacy TXT record is no longer recognised as owned and stops being updated or deleted. Installs already on 0.12 or newer can ignore this.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload; its image tag is the version the hop starts from",
+    "coversNotes": [
+      "v0.13.6 (#3635): Handle migration to the new TXT format: use ForceUpdate strategy",
+      "v0.13.6 (Important notes): For other important info, please refer to the next section."
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.13-image-distroless",
+    "severity": "LOW",
+    "title": "The ExternalDNS image is distroless from 0.13.6 — no shell in the container",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "probe and debug tooling that needs a shell inside the container is not collected"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].image",
+      "value": "(^|/)(external-dns/external-dns|bitnami/external-dns)([:@]|$)"
+    },
+    "quote": "There was a change to the Docker image which is now built with `ko` and based on a distroless image.",
+    "remediation": "From 0.13.6 the image is built with ko on gcr.io/distroless/static (0.13.5 was Alpine running as UID 65534). Anything that execs a shell or a binary inside the ExternalDNS container — an exec liveness probe, a postStart hook, `kubectl exec … sh` runbooks — stops working; switch probes to the HTTP /healthz endpoint. Set runAsNonRoot/runAsUser in the pod securityContext if you relied on the old image's USER.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.metadata.namespace)/\\(.metadata.name) probes=\\([.spec.template.spec.containers[] | (.livenessProbe, .readinessProbe) | select(. != null) | keys[]] | join(\",\")) user=\\(.spec.template.spec.securityContext.runAsUser // \"-\")\"'  # each row is an ExternalDNS workload; an exec probe fails on the distroless image"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.13-contour-ingressroute-source-removed",
+    "severity": "HIGH",
+    "title": "--source=contour-ingressroute and --contour-load-balancer no longer exist — the controller refuses to start",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--source=)?contour-ingressroute$|^--(?:no-)?(?:contour-load-balancer)(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "Remove flags and documentation for removed contour-ingressroute source",
+    "remediation": "Contour's IngressRoute (contour.heptio.com) source was dropped in 0.10 (the value then failed as an unknown source); 0.13.6 also removes it from the accepted values and drops --contour-load-balancer, so both are now rejected at start. Move the hostnames to HTTPProxy (--source=contour-httpproxy) before upgrading and drop both flags.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; contour-ingressroute or --contour-load-balancer means it will not start",
+    "coversNotes": [
+      "--source=contour-ingressroute removed",
+      "flag --contour-load-balancer removed",
+      "chart 1.13.1 (Removed): Removed RBAC rule for already removed contour-ingressroute source."
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.13-pdns-tls-flag-removed",
+    "severity": "HIGH",
+    "title": "--pdns-tls-enabled is removed; PowerDNS TLS now follows the server URL",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^--(?:no-)?(?:pdns-tls-enabled)(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "Make TLS enabled by default for PowerDNS provider",
+    "remediation": "--pdns-tls-enabled no longer exists (ExternalDNS exits at start if it is set) — remove it. TLS is now used whenever --pdns-server is an https:// URL, verified against --tls-ca if given; the new --pdns-skip-tls-verify turns verification off.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; --pdns-tls-enabled must be removed",
+    "coversNotes": [
+      "flag --pdns-tls-enabled removed"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.13-pdns-match-parent-removed",
+    "severity": "MEDIUM",
+    "title": "PowerDNS: a --domain-filter on a subdomain no longer selects the parent zone",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^--domain-filter(=.+|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--provider=)?(pdns)$",
+      "reason": "only an ExternalDNS running --provider=pdns is affected"
+    },
+    "quote": "fix!: align PDNS provider by removing MatchParent",
+    "remediation": "The PowerDNS provider used to manage a zone when a --domain-filter entry was a SUBDOMAIN of it (filter app.example.com selected zone example.com). From 0.13.6 a zone is selected only when it matches a filter entry itself, like every other provider. If a filter names a subdomain of the PowerDNS zone, add the zone itself to --domain-filter (and narrow with --regex-domain-filter or --exclude-domains if needed), otherwise its records stop being managed.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; with --provider=pdns, each --domain-filter must name a zone, not a subdomain of one"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.13-removed-provider-flags-0-13",
+    "severity": "HIGH",
+    "title": "--cloudflare-zones-per-page and --exoscale-endpoint no longer exist — the controller refuses to start",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^--(?:no-)?(?:cloudflare-zones-per-page|exoscale-endpoint)(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "exoscale provider: migrate to exoscale API v2",
+    "remediation": "Both flags were removed in 0.13 (Exoscale moved to API v2 and takes its endpoint from the zone; the Cloudflare provider pages zones itself). Remove them from the args before upgrading; an unknown flag stops ExternalDNS at start.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; either flag means it will not start",
+    "coversNotes": [
+      "flag --cloudflare-zones-per-page removed",
+      "flag --exoscale-endpoint removed"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.13-rfc2136-hmac-md5-removed",
+    "severity": "HIGH",
+    "title": "RFC2136: the hmac-md5 TSIG algorithm is removed",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)^--rfc2136-tsig-secret-alg=hmac-md5$",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "rfc2136: remove deprecated MD5 key algorithm",
+    "remediation": "hmac-md5 is no longer an accepted --rfc2136-tsig-secret-alg. Create a TSIG key with hmac-sha256 (or sha512) on the DNS server and switch the flag and secret before upgrading, otherwise the provider refuses the algorithm and ExternalDNS exits at start.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; --rfc2136-tsig-secret-alg=hmac-md5 must change"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.13-image-registry-k8s-io",
+    "severity": "LOW",
+    "title": "New ExternalDNS images are published only on registry.k8s.io",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].image",
+      "value": "^k8s\\.gcr\\.io/external-dns/",
+      "reason": "the container image of every Deployment/DaemonSet"
+    },
+    "quote": "Changed to use `registry.k8s.io` instead of `k8s.gcr.io`. (#3261) @johngmyers",
+    "remediation": "k8s.gcr.io is frozen; releases after 0.13 exist only under registry.k8s.io/external-dns/external-dns. Point the image at registry.k8s.io and allow that registry in any egress or admission allow-list before upgrading.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload; an image on k8s.gcr.io must move to registry.k8s.io"
+  }
+]

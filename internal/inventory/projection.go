@@ -67,6 +67,9 @@ var projectors = map[string]projector{
 
 	"DestinationRule": projectDestinationRule,
 
+	// ExternalDNS 0.24 admission schema (externaldns.go).
+	"DNSEndpoint": projectDNSEndpoint,
+
 	// Istio rules phase 4b, the agent's 0.4.181 kinds: Gateway API Gateways (recorded as GatewayAPIGateway) and ListenerSets.
 	GatewayAPIGatewayKind: projectGatewayAPIGateway,
 	"ListenerSet":         projectListenerSet,

@@ -186,6 +186,7 @@ var codedChecks = map[string]func(spec map[string]any, labels map[string]string)
 	"istio-se-none-targetport":                onSpec(istioNoneResolutionTargetPort),
 	"istio-envoyfilter-listener-filter-merge": onSpec(istioListenerFilterMerge),
 	"istio-inferencepool-endpointpicker-port": onSpec(istioInferencePoolPort),
+	"external-dns-dnsendpoint-0.24-schema":    onSpec(externalDNSEndpointSchema024),
 }
 
 // istioAgentListCap is the agent's cap on subsets, ServiceEntry ports and EnvoyFilter patches: a list at it with no

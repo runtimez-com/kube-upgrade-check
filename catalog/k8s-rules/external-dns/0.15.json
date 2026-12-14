@@ -1,0 +1,114 @@
+[
+  {
+    "ruleId": "rtz-external-dns-0.15-unmaintained-providers-removed",
+    "severity": "HIGH",
+    "title": "BlueCat, Dyn, Infoblox, RcodeZero, SafeDNS, VinylDNS and Vultr providers are removed — the controller refuses to start",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--provider=)?(bluecat|dyn|infoblox|rcodezero|safedns|vinyldns|vultr)$|^--(?:no-)?(?:bluecat-[a-z-]+|dyn-[a-z-]+|infoblox-[a-z-]+|rcodezero-txt-encrypt)(=|$)",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "This release drops a few unmaintained providers. See https://github.com/kubernetes-sigs/external-dns/pull/4719 as mentioned in https://github.com/kubernetes-sigs/external-dns/issues/4347",
+    "remediation": "These in-tree providers are gone in 0.15, together with every --bluecat-*, --dyn-*, --infoblox-* flag and --rcodezero-txt-encrypt; ExternalDNS exits at start if any is set. Move the zones to a webhook provider (--provider=webhook plus the vendor's webhook sidecar) or stay on 0.14 until you can, and drop the old flags.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; any of these providers or their flags means it will not start",
+    "coversNotes": [
+      "v0.15.0 (#4516): chore!: Remove infoblox in-tree provider",
+      "--provider=bluecat removed",
+      "--provider=dyn removed",
+      "--provider=infoblox removed",
+      "--provider=rcodezero removed",
+      "--provider=safedns removed",
+      "--provider=vinyldns removed",
+      "--provider=vultr removed",
+      "flag --bluecat-config-file removed",
+      "flag --bluecat-dns-configuration removed",
+      "flag --bluecat-dns-deploy-type removed",
+      "flag --bluecat-dns-server-name removed",
+      "flag --bluecat-dns-view removed",
+      "flag --bluecat-gateway-host removed",
+      "flag --bluecat-root-zone removed",
+      "flag --bluecat-skip-tls-verify removed",
+      "flag --dyn-customer-name removed",
+      "flag --dyn-min-ttl removed",
+      "flag --dyn-password removed",
+      "flag --dyn-username removed",
+      "flag --infoblox-cache-duration removed",
+      "flag --infoblox-create-ptr removed",
+      "flag --infoblox-fqdn-regex removed",
+      "flag --infoblox-grid-host removed",
+      "flag --infoblox-max-results removed",
+      "flag --infoblox-name-regex removed",
+      "flag --infoblox-ssl-verify removed",
+      "flag --infoblox-view removed",
+      "flag --infoblox-wapi-password removed",
+      "flag --infoblox-wapi-port removed",
+      "flag --infoblox-wapi-username removed",
+      "flag --infoblox-wapi-version removed",
+      "flag --rcodezero-txt-encrypt removed"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.15-rdns-provider-removed",
+    "severity": "HIGH",
+    "title": "The RDNS provider is removed — the controller refuses to start",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--provider=)?(rdns)$",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "Remove deprecated rnds provider",
+    "remediation": "--provider=rdns is no longer accepted from 0.15.1 and ExternalDNS exits at start. Move the zone to another provider (or a webhook provider) before upgrading.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; --provider=rdns means it will not start",
+    "coversNotes": [
+      "--provider=rdns removed"
+    ],
+    "introducedIn": [
+      "0.15.1"
+    ]
+  },
+  {
+    "ruleId": "rtz-external-dns-0.15-grpcroute-v1",
+    "severity": "HIGH",
+    "title": "gateway-grpcroute reads GRPCRoute v1 — the Gateway API CRDs must serve v1 (bundle 1.1+)",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "CustomResourceDefinition",
+      "objectName": "^(grpcroutes\\.gateway\\.networking\\.k8s\\.io)$",
+      "target": "versions[].name",
+      "value": "^v1$",
+      "reason": "reads the installed GRPCRoute CRD's version names; a CRD without v1 is what the 0.15 source cannot list"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]|containers[].command[]",
+      "value": "^(--source=)?(gateway-grpcroute)$",
+      "reason": "only an ExternalDNS running the gateway-grpcroute source reads these objects"
+    },
+    "quote": "feat!: update GRPCRoute client from v1alpha2 to stable v1",
+    "remediation": "From 0.15 the gateway-grpcroute source lists GRPCRoutes at gateway.networking.k8s.io/v1. Install Gateway API CRDs from bundle v1.1.0 or newer (GRPCRoute v1 is in the standard channel from v1.1) before upgrading, otherwise the source cannot list and no GRPCRoute hostname is published.",
+    "verifyCommand": "kubectl get crd -o json | jq -r '.items[] | select(.metadata.name | test(\"^grpcroutes\\\\.gateway\")) | \"\\(.metadata.name) bundle=\\(.metadata.annotations[\"gateway.networking.k8s.io/bundle-version\"] // \"-\") served=\\([.spec.versions[] | select(.served) | .name] | join(\",\"))\"'  # the installed GRPCRoute CRD and the versions it serves; v1 must be listed"
+  },
+  {
+    "ruleId": "rtz-external-dns-0.15-node-source-skips-unschedulable",
+    "severity": "MEDIUM",
+    "title": "The node source stops publishing cordoned (unschedulable) nodes",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "^(--source=)?(node)$",
+      "reason": "the ExternalDNS Deployment/DaemonSet container args (the chart and the kustomize manifests render every flag there) — a flag set through an EXTERNAL_DNS_* environment variable is not scanned"
+    },
+    "quote": "source node: Skip unschedulable nodes",
+    "remediation": "From 0.15.1 the node source skips nodes with spec.unschedulable, so a cordoned or draining node's address disappears from the node records (and, with --policy=sync, the record is removed). From 0.17 the behaviour is controlled by --exclude-unschedulable (default true); pass --no-exclude-unschedulable to keep publishing them.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"external-dns/external-dns|bitnami/external-dns\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) \\([.spec.template.spec.containers[] | (.args // [])[]] | join(\" \"))\"'  # each row is an ExternalDNS workload and its args; with --source=node, cordoned nodes are no longer published",
+    "introducedIn": [
+      "0.15.1"
+    ]
+  }
+]
