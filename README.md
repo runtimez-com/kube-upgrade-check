@@ -7,9 +7,9 @@
 
 **Find what breaks before you upgrade Kubernetes.**
 
-An open-source kubectl plugin by [Runtimez](https://runtimez.io/kube-upgrade-check).
+An open-source kubectl plugin by [Runtimez](https://runtimez.io/kube-upgrade-check?utm_source=readme&utm_medium=guide&utm_campaign=brand).
 How it compares with Pluto, kubent and KubePug:
-[Pluto vs kubent vs KubePug vs kube-upgrade-check](https://runtimez.io/guides/kubernetes-upgrade-check-tools).
+[Pluto vs kubent vs KubePug vs kube-upgrade-check](https://runtimez.io/guides/kubernetes-upgrade-check-tools?utm_source=readme&utm_medium=guide&utm_campaign=brand).
 
 Point it at a cluster and it tells you what an upgrade to a given version would break: removed
 APIs still in use, control-plane and kubelet settings the new version refuses to start with,
@@ -298,8 +298,9 @@ extras above; nothing in it can write.
 
 ## Going further
 
-- **What your EKS clusters cost on extended support:** the free [EKS extended support calculator](https://runtimez.io/eks-extended-support-calculator?utm_source=github&utm_medium=readme) shows today's bill, the Dec 2 change for 1.34, and the next 12 months.
-- **Watching a whole fleet:** [Runtimez](https://runtimez.io/?utm_source=github&utm_medium=readme) runs the same rules continuously across clusters, adds the add-on and runtime end-of-life dates, and keeps a history of every finding.
+- **What your EKS clusters cost on extended support:** the free [EKS extended support calculator](https://runtimez.io/eks-extended-support-calculator?utm_source=readme&utm_medium=guide&utm_campaign=brand) shows today's bill, the Dec 2 change for 1.34, and the next 12 months.
+- **Watching a whole fleet:** [Runtimez](https://runtimez.io/?utm_source=readme&utm_medium=guide&utm_campaign=brand) runs the same rules continuously across clusters, adds the add-on and runtime end-of-life dates, and keeps a history of every finding.
+- When an exploited CVE has no fix yet: https://runtimez.io/guides/kubernetes-patch-gap?utm_source=readme&utm_medium=guide&utm_campaign=brand
 - **Want a second pair of eyes?** [Book a 30-minute readiness check](https://calendly.com/silpa-runtimez/30min) on one of your clusters.
 
 ## Licence

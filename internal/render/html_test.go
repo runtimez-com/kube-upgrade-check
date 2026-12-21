@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"html/template"
 	"regexp"
 	"strings"
 	"testing"
@@ -23,9 +24,11 @@ func renderHTML(t *testing.T, r report.Result) string {
 // closing line last.
 func TestHTMLSectionsInTerminalOrder(t *testing.T) {
 	out := renderHTML(t, eolSample())
+	// The template writes the link HTML-escaped: each & in its query string becomes &amp;.
+	link := template.HTMLEscapeString(productLink)
 	order := []string{
 		`id="breaks"`, `id="addons"`, `id="end-of-life"`, `id="worth-reading"`, `id="could-not-see"`,
-		"<footer>", productLink,
+		"<footer>", link,
 	}
 	last := -1
 	for _, marker := range order {
@@ -38,7 +41,7 @@ func TestHTMLSectionsInTerminalOrder(t *testing.T) {
 		}
 		last = i
 	}
-	if tail := out[strings.LastIndex(out, productLink):]; strings.Contains(tail, "<p") {
+	if tail := out[strings.LastIndex(out, link):]; strings.Contains(tail, "<p") {
 		t.Errorf("something is printed after the closing line:\n%s", tail)
 	}
 }
