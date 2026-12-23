@@ -145,6 +145,9 @@
   "verifyCommand": "kubectl get clusterrole -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name + \": endpointslices list+watch \" + (if ([.rules[]? | select((.resources // []) | index(\"endpointslices\")) | .verbs[]?] | (index(\"list\") != null and index(\"watch\") != null)) then \"granted\" else \"NOT granted\" end)'  # NOT granted = CoreDNS 1.8.1+ cannot watch EndpointSlices and stops resolving new endpoints",
   "coversNotes": [
    "plugin/kubernetes: Watch EndpointSlices"
+  ],
+  "introducedIn": [
+   "1.8.1"
   ]
  },
  {
@@ -161,7 +164,10 @@
   },
   "quote": "plugin/forward: respond with REFUSED when max_concurrent is exceeded",
   "remediation": "Clients used to see SERVFAIL (which resolvers retry) when `max_concurrent` was hit; from 1.8.1 they see REFUSED, which many resolvers treat as final. Re-check the value against real query rates before the hop.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*max_concurrent\\\\b\")) | $n + \": \" + .'  # each printed limit now turns overflow into REFUSED"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*max_concurrent\\\\b\")) | $n + \": \" + .'  # each printed limit now turns overflow into REFUSED",
+  "introducedIn": [
+   "1.8.1"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.8-transfer-outgoing-axfr-tcp-only",
@@ -183,6 +189,9 @@
   "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*transfer\\\\b\")) | $n + \": \" + .'  # each printed transfer block serves AXFR over TCP only",
   "coversNotes": [
    "plugin/transfer: reply with refused"
+  ],
+  "introducedIn": [
+   "1.8.2"
   ]
  },
  {
@@ -202,7 +211,10 @@
   },
   "quote": "plugin/kubernetes: Exclude unready endpoints from endpointslices",
   "remediation": "Headless Services whose clients relied on not-ready pods appearing in DNS (StatefulSet bootstrap is the usual case) need `publishNotReadyAddresses: true`, otherwise those pods vanish from answers after 1.8.4.",
-  "verifyCommand": "kubectl get svc -A -o json | jq -r '.items[] | select(.spec.clusterIP == \"None\" and (.spec.publishNotReadyAddresses != true)) | \"\\(.metadata.namespace)/\\(.metadata.name)\"'  # headless Services printed stop resolving NOT-ready pods after 1.8.4; set publishNotReadyAddresses if clients relied on them"
+  "verifyCommand": "kubectl get svc -A -o json | jq -r '.items[] | select(.spec.clusterIP == \"None\" and (.spec.publishNotReadyAddresses != true)) | \"\\(.metadata.namespace)/\\(.metadata.name)\"'  # headless Services printed stop resolving NOT-ready pods after 1.8.4; set publishNotReadyAddresses if clients relied on them",
+  "introducedIn": [
+   "1.8.4"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.8-metrics-rr-type-label-removed",
@@ -214,7 +226,10 @@
   },
   "quote": "plugin/metrics: remove RR type",
   "remediation": "1.8.4 drops the `type` (record type) label from `coredns_dns_request_duration_seconds` and `coredns_forward_request_duration_seconds` (coredns/coredns ed3f287fe, label-cardinality fix). Alert rules or dashboards that filter or group those histograms by `type` match nothing afterwards; `coredns_dns_requests_total` keeps its `type` label, so move per-type counting there.",
-  "verifyCommand": "kubectl get prometheusrules -A -o json 2>/dev/null | jq -r '.items[] | select(.spec | tostring | test(\"coredns_(dns|forward)_request_duration_seconds\\\\{[^}]*type=\")) | \"\\(.metadata.namespace)/\\(.metadata.name)\"'  # rules printed filter a request-duration histogram by the type label that 1.8.4 removes"
+  "verifyCommand": "kubectl get prometheusrules -A -o json 2>/dev/null | jq -r '.items[] | select(.spec | tostring | test(\"coredns_(dns|forward)_request_duration_seconds\\\\{[^}]*type=\")) | \"\\(.metadata.namespace)/\\(.metadata.name)\"'  # rules printed filter a request-duration histogram by the type label that 1.8.4 removes",
+  "introducedIn": [
+   "1.8.4"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.8-cache-misses-total-deprecated",
@@ -229,6 +244,9 @@
   "verifyCommand": "kubectl get prometheusrules -A -o json 2>/dev/null | jq -r '.items[] | select(.spec | tostring | test(\"coredns_cache_misses_total\")) | \"\\(.metadata.namespace)/\\(.metadata.name)\"'  # rules printed use the deprecated cache-miss series",
   "coversNotes": [
    "plugin/cache: Update cache metrics and add a total cache request counter to follow"
+  ],
+  "introducedIn": [
+   "1.8.5"
   ]
  },
  {
@@ -248,7 +266,10 @@
   },
   "quote": "plugin/kubernetes: Only answer transfer requests for authoritative zones",
   "remediation": "Secondaries transferring a zone the kubernetes plugin is not authoritative for (a parent or reverse zone it merely serves) get REFUSED after 1.8.5.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*transfer\\\\b\")) | $n + \": \" + .'  # each printed transfer block hands out only authoritative zones after 1.8.5"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*transfer\\\\b\")) | $n + \": \" + .'  # each printed transfer block hands out only authoritative zones after 1.8.5",
+  "introducedIn": [
+   "1.8.5"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.8-kubernetes-long-pod-names-lose-dns-label",
@@ -267,7 +288,10 @@
   },
   "quote": "plugin/kubernetes: Don't use pod names longer than 63 characters as dns labels",
   "remediation": "Pods with names over 63 characters stop resolving as `<pod>.<svc>.<ns>.svc` after 1.8.6 (the label was never RFC-valid). Rename the generating workload if anything resolves them.",
-  "verifyCommand": "kubectl get pods -A -o json | jq -r '.items[] | select(.metadata.name | test(\"^.{64,}\")) | \"\\(.metadata.namespace)/\\(.metadata.name)\"'  # each pod printed has a name longer than 63 characters and loses its pod DNS label after 1.8.6"
+  "verifyCommand": "kubectl get pods -A -o json | jq -r '.items[] | select(.metadata.name | test(\"^.{64,}\")) | \"\\(.metadata.namespace)/\\(.metadata.name)\"'  # each pod printed has a name longer than 63 characters and loses its pod DNS label after 1.8.6",
+  "introducedIn": [
+   "1.8.6"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.8-kubernetes-wildcard-queries-deprecated",
@@ -289,6 +313,9 @@
   "verifyCommand": "kubectl -n kube-system logs deploy/coredns --tail=5000 2>/dev/null | grep -ci wildcard  # non-zero on CoreDNS 1.8.7+ = clients are still issuing wildcard queries that 1.9.0 stops answering; 0 proves nothing on older versions, which log no warning",
   "coversNotes": [
    "plugin/kubernetes: Add wildcard warnings"
+  ],
+  "introducedIn": [
+   "1.8.7"
   ]
  }
 ]

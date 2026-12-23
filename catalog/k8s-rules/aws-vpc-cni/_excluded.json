@@ -302,7 +302,7 @@
  {
   "version": "1.14",
   "note": "Improvement - Update aws-eks-nodeagent image version to v1.0.2",
-  "reason": "Network Policy Agent pairing: every hop for this source ends at the 1.23 CURRENCY target, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
+  "reason": "Network Policy Agent pairing: every hop to a Kubernetes that EKS supports (1.32+ on 2026-12-23), and every hop off EKS, ends at 1.23, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
  },
  {
   "version": "1.15",
@@ -507,12 +507,12 @@
  {
   "version": "1.17",
   "note": "Feature - Send pod name/ns to nodeagent for strict mode",
-  "reason": "Network Policy Agent pairing: every hop for this source ends at the 1.23 CURRENCY target, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
+  "reason": "Network Policy Agent pairing: every hop to a Kubernetes that EKS supports (1.32+ on 2026-12-23), and every hop off EKS, ends at 1.23, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
  },
  {
   "version": "1.17",
   "note": "Feature - gRPC call for networkpolicy agent",
-  "reason": "Network Policy Agent pairing: every hop for this source ends at the 1.23 CURRENCY target, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
+  "reason": "Network Policy Agent pairing: every hop to a Kubernetes that EKS supports (1.32+ on 2026-12-23), and every hop off EKS, ends at 1.23, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
  },
  {
   "version": "1.17",
@@ -632,17 +632,17 @@
  {
   "version": "1.19",
   "note": "Improvement - Changes to attach probes at pod start by @pavanipt and @haouc in",
-  "reason": "Network Policy Agent pairing: every hop for this source ends at the 1.23 CURRENCY target, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
+  "reason": "Network Policy Agent pairing: every hop to a Kubernetes that EKS supports (1.32+ on 2026-12-23), and every hop off EKS, ends at 1.23, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
  },
  {
   "version": "1.19",
   "note": "Improvement - Add grpc call to fetch networkpolicymode from NP",
-  "reason": "Network Policy Agent pairing: every hop for this source ends at the 1.23 CURRENCY target, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
+  "reason": "Network Policy Agent pairing: every hop to a Kubernetes that EKS supports (1.32+ on 2026-12-23), and every hop off EKS, ends at 1.23, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
  },
  {
   "version": "1.19",
   "note": "Update NP agent to v1.2.0 in",
-  "reason": "Network Policy Agent pairing: every hop for this source ends at the 1.23 CURRENCY target, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
+  "reason": "Network Policy Agent pairing: every hop to a Kubernetes that EKS supports (1.32+ on 2026-12-23), and every hop off EKS, ends at 1.23, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
  },
  {
   "version": "1.19",
@@ -677,12 +677,12 @@
  {
   "version": "1.19",
   "note": "Improvement - Add grpc call to fetch networkpolicymode from NP by @Pavani-Panakanti in",
-  "reason": "Network Policy Agent pairing: every hop for this source ends at the 1.23 CURRENCY target, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
+  "reason": "Network Policy Agent pairing: every hop to a Kubernetes that EKS supports (1.32+ on 2026-12-23), and every hop off EKS, ends at 1.23, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
  },
  {
   "version": "1.19",
   "note": "Improvement - Changes to attach probes at pod start by @haouc in #3206",
-  "reason": "Network Policy Agent pairing: every hop for this source ends at the 1.23 CURRENCY target, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
+  "reason": "Network Policy Agent pairing: every hop to a Kubernetes that EKS supports (1.32+ on 2026-12-23), and every hop off EKS, ends at 1.23, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
  },
  {
   "version": "1.19",
@@ -757,7 +757,7 @@
  {
   "version": "1.20",
   "note": "Move npagent server port to unix socket",
-  "reason": "Network Policy Agent pairing: every hop for this source ends at the 1.23 CURRENCY target, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit (from v1.20.2 the CNI plugin dials the agent at /var/run/aws-node/npa.sock)"
+  "reason": "Network Policy Agent pairing: every hop to a Kubernetes that EKS supports (1.32+ on 2026-12-23), and every hop off EKS, ends at 1.23, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit (from v1.20.2 the CNI plugin dials the agent at /var/run/aws-node/npa.sock)"
  },
  {
   "version": "1.20",
@@ -782,7 +782,7 @@
  {
   "version": "1.20",
   "note": "Updating network policy agent version",
-  "reason": "Network Policy Agent pairing: every hop for this source ends at the 1.23 CURRENCY target, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
+  "reason": "Network Policy Agent pairing: every hop to a Kubernetes that EKS supports (1.32+ on 2026-12-23), and every hop off EKS, ends at 1.23, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
  },
  {
   "version": "1.20",
@@ -792,7 +792,7 @@
  {
   "version": "1.20",
   "note": "Update NP agent version for release",
-  "reason": "Network Policy Agent pairing: every hop for this source ends at the 1.23 CURRENCY target, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
+  "reason": "Network Policy Agent pairing: every hop to a Kubernetes that EKS supports (1.32+ on 2026-12-23), and every hop off EKS, ends at 1.23, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
  },
  {
   "version": "1.21",
@@ -802,7 +802,7 @@
  {
   "version": "1.21",
   "note": "Bug fix for Network Policy Agent",
-  "reason": "Network Policy Agent pairing: every hop for this source ends at the 1.23 CURRENCY target, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
+  "reason": "Network Policy Agent pairing: every hop to a Kubernetes that EKS supports (1.32+ on 2026-12-23), and every hop off EKS, ends at 1.23, where rtz-aws-vpc-cni-1.23-network-policy-agent-v1-4-1-required requires the agent at v1.4.1 or newer — which also satisfies this earlier pairing, so a second card would repeat the same edit"
  },
  {
   "version": "1.22",
@@ -811,18 +811,8 @@
  },
  {
   "version": "1.22",
-  "note": "feat: Custom security groups for pods on secondary ENIs - tag security groups with",
-  "reason": "reverted before v1.23 (see 'Reverting Security Group Discovery feature'); no install ends a hop with it"
- },
- {
-  "version": "1.22",
   "note": "feat: Primary ENI subnet exclusion - when primary subnet is tagged with cni=0, new ENIs",
   "reason": "additive: a new option/feature/metric that nothing breaks by not using (opt-in via the cni=0 subnet tag)"
- },
- {
-  "version": "1.22",
-  "note": "Reverting Security Group Discovery feature in",
-  "reason": "reverts the 1.22 security-group discovery feature"
  },
  {
   "version": "1.23",
@@ -866,6 +856,66 @@
  },
  {
   "version": "1.23",
+  "note": "Bump the Network Policy Agent to v1.5.0",
+  "reason": "the conntrack reset of agent v1.5.0 happens again with v1.6.0, and every hop that crosses v1.23.3 lands on v1.23.4 or later: rtz-aws-vpc-cni-1.23-network-policy-agent-v1-6-conntrack-reset speaks for both"
+ },
+ {
+  "version": "1.23",
+  "note": "Validate host-veth ownership before reclaiming the name in routed-eni",
+  "reason": "a v1.23.3-only defect (a recreated pod could fail on a leftover host veth, aws/amazon-vpc-cni-k8s#3990), fixed in v1.23.4 (#3991, 57088964); every hop that crosses v1.23.3 lands on v1.23.4 or later"
+ },
+ {
+  "version": "1.23",
+  "note": "Reclaim an unstamped host veth instead of failing the ADD",
+  "reason": "a bug fix upstream shipped, not a change an operator must make (the fix of #3990, a v1.23.3-only defect)"
+ },
+ {
+  "version": "1.23",
+  "note": "Pack pod IPs into the fullest prefix so unused prefixes can be released",
+  "reason": "new pods fill the fullest attached /28 prefix first; no pod moves, no IP changes and no extra EC2 call (README, v1.23.4+)"
+ },
+ {
+  "version": "1.23",
+  "note": "Report the eks_insight metric when a pod cannot be given an IP address",
+  "reason": "additive: a new option/feature/metric that nothing breaks by not using"
+ },
+ {
+  "version": "1.23",
+  "note": "Add nodeAgent.enableTcpResetOnDeny to the Helm chart",
+  "reason": "additive: a new option/feature/metric that nothing breaks by not using (default false; the flag is only rendered when it is on)"
+ },
+ {
+  "version": "1.23",
+  "note": "Accept deny-only in the Helm chart's nodeAgent.enablePolicyEventLogs to log DENY policy",
+  "reason": "additive: a new option/feature/metric that nothing breaks by not using (true, false and the bare flag keep their meaning; the value as a separate argument now stops the agent, which rtz-aws-vpc-cni-1.23-network-policy-agent-v1-6-conntrack-reset says; the chart writes =)"
+ },
+ {
+  "version": "1.23",
+  "note": "Publish the trunk ENI only after its link is configured",
+  "reason": "a bug fix upstream shipped, not a change an operator must make"
+ },
+ {
+  "version": "1.23",
+  "note": "Tolerate concurrent egress SNAT chain creation",
+  "reason": "a bug fix upstream shipped, not a change an operator must make"
+ },
+ {
+  "version": "1.23",
+  "note": "Start the InsufficientCidr cooldown when subnet discovery skips every ENI",
+  "reason": "a bug fix upstream shipped, not a change an operator must make"
+ },
+ {
+  "version": "1.23",
+  "note": "Set IPv6 accept_redirects to 0 on the host veth and VLAN link",
+  "reason": "a bug fix upstream shipped, not a change an operator must make (the node stops taking IPv6 ICMP redirects from pods; no setting and no pod-side change)"
+ },
+ {
+  "version": "1.23",
+  "note": "Fix the version label in the awscni_build_info metric",
+  "reason": "a bug fix upstream shipped, not a change an operator must make (the label was empty or wrong; the metric name stays)"
+ },
+ {
+  "version": "1.23",
   "note": "Validate the ENI IPv4 inventory against EC2 to drop stale IMDS entries",
   "reason": "a bug fix upstream shipped, not a change an operator must make (stale IMDS secondary IPs are dropped from the datastore; no manifest, env or API surface)"
  },
@@ -902,6 +952,16 @@
  {
   "version": "1.23",
   "note": "Fix the traffic tester IPv6 metric URL",
+  "reason": "upstream test suite change; ships nothing to a cluster"
+ },
+ {
+  "version": "1.23",
+  "note": "Wait for pods to be deleted before validating host networking teardown in tests",
+  "reason": "upstream test suite change; ships nothing to a cluster"
+ },
+ {
+  "version": "1.23",
+  "note": "Use AL2023 AMIs for the perf and SNAT test nodes",
   "reason": "upstream test suite change; ships nothing to a cluster"
  }
 ]

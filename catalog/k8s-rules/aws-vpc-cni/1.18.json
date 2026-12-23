@@ -30,6 +30,9 @@
   },
   "quote": "Update the APISpec Schema definition for ENIConfig.",
   "remediation": "After the CRD from the v1.18.3+ chart/manifest is applied, the API server validates ENIConfigs: an ENIConfig without spec.subnet is rejected on its next write, and spec fields other than subnet/securityGroups are pruned. Fix such objects before applying the new CRD.",
-  "verifyCommand": "kubectl get eniconfigs -o json 2>/dev/null | jq -r '.items[] | select((.spec.subnet // \"\") == \"\" or ((.spec | keys) - [\"subnet\",\"securityGroups\"] | length) != 0) | .metadata.name'  # each ENIConfig printed lacks spec.subnet or carries spec fields the v1.18.3 schema prunes"
+  "verifyCommand": "kubectl get eniconfigs -o json 2>/dev/null | jq -r '.items[] | select((.spec.subnet // \"\") == \"\" or ((.spec | keys) - [\"subnet\",\"securityGroups\"] | length) != 0) | .metadata.name'  # each ENIConfig printed lacks spec.subnet or carries spec fields the v1.18.3 schema prunes",
+  "introducedIn": [
+   "1.18.3"
+  ]
  }
 ]

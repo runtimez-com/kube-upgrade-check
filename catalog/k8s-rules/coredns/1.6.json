@@ -67,6 +67,9 @@
   "verifyCommand": null,
   "coversNotes": [
    "pkg/log: remove timestamp"
+  ],
+  "introducedIn": [
+   "1.6.3"
   ]
  },
  {
@@ -86,7 +89,10 @@
   },
   "quote": "Plugins that already implement zone transfers are expected to move to it in the 1.7.0 release.",
   "remediation": "Plan to rewrite `transfer to …` lines inside file/auto/secondary/kubernetes blocks as a top-level `transfer { to … }` block; the conversion actually landed in 1.8.0 (see that rule).",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*transfer\\\\s+to\\\\b\")) | $n + \": \" + .'  # a printed line is an in-block transfer that must move to the transfer plugin"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*transfer\\\\s+to\\\\b\")) | $n + \": \" + .'  # a printed line is an in-block transfer that must move to the transfer plugin",
+  "introducedIn": [
+   "1.6.5"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.6-miekg-dns-security-fix",
@@ -104,7 +110,10 @@
   },
   "quote": "The github.com/miekg/dns dependency has been updated to v1.1.25 to fix a DNS related security vulnerability",
   "remediation": "Upgrade to 1.6.6 or later to pick up the miekg/dns fix (miekg/dns#1043).",
-  "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select([.spec.template.spec.containers[].image] | any(test(\"coredns\"))) | \"\\(.metadata.namespace)/\\(.metadata.name): \" + ([.spec.template.spec.containers[].image] | join(\" \"))'  # prints every CoreDNS workload with its image tag"
+  "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select([.spec.template.spec.containers[].image] | any(test(\"coredns\"))) | \"\\(.metadata.namespace)/\\(.metadata.name): \" + ([.spec.template.spec.containers[].image] | join(\" \"))'  # prints every CoreDNS workload with its image tag",
+  "introducedIn": [
+   "1.6.6"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.6-file-missing-zonefile-no-longer-fatal",
@@ -142,7 +151,10 @@
   },
   "quote": "plugin/pkg/up: Make default intervals shorter",
   "remediation": "Upstream resolvers see more frequent health probes from CoreDNS after 1.6.8. Rate-limited or metered upstreams should get an explicit `health_check` interval.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*(forward|grpc)\\\\b\")) | $n + \": \" + .'  # each printed upstream is probed more often unless health_check sets the interval"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*(forward|grpc)\\\\b\")) | $n + \": \" + .'  # each printed upstream is probed more often unless health_check sets the interval",
+  "introducedIn": [
+   "1.6.8"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.6-hosts-nodata-handling-changed",
@@ -161,6 +173,9 @@
   },
   "quote": "plugin/hosts: Modifies NODATA handling",
   "remediation": "Clients querying a hosts-served name for a type the hosts plugin has no data for get a different (NODATA) answer shape; check split-horizon setups that relied on fallthrough here.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*hosts\\\\b\")) | $n + \": \" + .'  # each printed hosts block answers unsupported types differently after 1.6.8"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*hosts\\\\b\")) | $n + \": \" + .'  # each printed hosts block answers unsupported types differently after 1.6.8",
+  "introducedIn": [
+   "1.6.8"
+  ]
  }
 ]

@@ -16,5 +16,51 @@
   "quote": "Enhanced subnet discovery - allow customers to exclude specific subnets from pod allocation by tagging with `kubernetes.io/role/cni=0`",
   "remediation": "v1.22 checks, before creating a secondary ENI, whether the subnet is excluded by a kubernetes.io/role/cni=0 tag (e97bfe7e, IsSubnetExcluded), which calls ec2:DescribeSubnets again. With ENABLE_SUBNET_DISCOVERY on (the default) a failed call aborts the attempt (\"Quit ENI creation attempt\"), so a node whose CNI role lacks ec2:DescribeSubnets stops growing ENIs and new pods wait for IPs once the warm pool drains (v1.23.2's fail-open fix covers ipamd's setup path only). Grant ec2:DescribeSubnets (it is in AmazonEKS_CNI_Policy's documented set since v1.18.4) or set ENABLE_SUBNET_DISCOVERY=false before upgrading.",
   "verifyCommand": "kubectl -n kube-system get ds aws-node -o json | jq -r '\"ENABLE_SUBNET_DISCOVERY=\" + ([.spec.template.spec.containers[] | .env[]? | select(.name == \"ENABLE_SUBNET_DISCOVERY\") | .value][0] // \"(unset = true)\")'  # true/unset = the CNI role (IRSA role of the aws-node service account, else the node role) must allow ec2:DescribeSubnets"
+ },
+ {
+  "ruleId": "rtz-aws-vpc-cni-1.22-security-group-discovery-reverted",
+  "severity": "MEDIUM",
+  "title": "v1.22.2 turns off the security-group discovery of v1.22.1: ENIs in tagged subnets get the primary ENI's groups again",
+  "detection": {
+   "kind": "NOT_DETECTABLE",
+   "reason": "whether a security group carries the kubernetes.io/role/cni=1 tag is AWS-side"
+  },
+  "scope": {
+   "kind": "SPEC_PATH_MATCHES",
+   "objectKind": "DaemonSet",
+   "target": "containers[].image",
+   "value": "(^|/)amazon-k8s-cni([:@]|$)"
+  },
+  "quote": "Reverting Security Group Discovery feature in https://github.com/aws/amazon-vpc-cni-k8s/pull/3720",
+  "remediation": "Only for an install on v1.22.0 or v1.22.1 with subnet discovery on (the default) and custom networking off. There, security groups tagged kubernetes.io/role/cni=1 are applied to the secondary ENIs in the extra subnets that subnet discovery picks. From v1.22.2 on the tag does nothing: aws-node puts the primary ENI's security groups on those ENIs, the ones already attached included, so running pods change groups too. If you use the tag, allow the same traffic in the node's own security groups before upgrading, or set the groups with custom networking (ENIConfig) or Security Groups for Pods. Without tagged groups nothing changes.",
+  "verifyCommand": "aws ec2 describe-security-groups --filters 'Name=tag:kubernetes.io/role/cni,Values=1' --query 'SecurityGroups[].[GroupId,GroupName,VpcId]' --output text  # each group printed for this cluster's VPC stops applying to pods; no output, ENABLE_SUBNET_DISCOVERY=false or custom networking = nothing changes",
+  "coversNotes": [
+   "feat: Custom security groups for pods on secondary ENIs - tag security groups with"
+  ],
+  "introducedIn": [
+   "1.22.2"
+  ],
+  "requiresInstalledSince": [
+   "1.22.0"
+  ]
+ },
+ {
+  "ruleId": "rtz-aws-vpc-cni-1.22-network-policy-rollback-loses-enforcement",
+  "severity": "MEDIUM",
+  "title": "Network policies: a rollback below v1.22.4 stops enforcement for pods created before it, until their nodes are replaced",
+  "detection": {
+   "kind": "SPEC_PATH_MATCHES",
+   "objectKind": "DaemonSet",
+   "objectName": "^aws-node$",
+   "target": "containers[].args[]",
+   "value": "^--enable-network-policy(=(?i:true|t|1))?$",
+   "reason": "aws-node enforces NetworkPolicy (--enable-network-policy; default false; pflag also accepts t / 1), so a rollback below v1.22.4 is unsafe. The upgrade itself needs nothing"
+  },
+  "quote": "if you later downgrade, enforcement will  not apply to pods created before the rollback until their nodes are replaced.",
+  "remediation": "The upgrade migrates the enforcement state by itself. The way back is the problem: after a rollback below v1.22.4, pods created before the rollback run with no network policy until their nodes are replaced. Plan the rollback of this upgrade as 'back to v1.22.4', which is also what the v1.23.0 release page says. If you must go lower, replace the nodes right after it.",
+  "verifyCommand": "kubectl -n kube-system get ds aws-node -o json | jq -r '.spec.template.spec.containers[] | select(.name == \"aws-eks-nodeagent\") | .image + \"  \" + ((.args // []) | map(select(startswith(\"--enable-network-policy\"))) | join(\" \"))' # =true (or t / 1) = policies are enforced here, so do not roll back below v1.22.4",
+  "introducedIn": [
+   "1.22.4"
+  ]
  }
 ]

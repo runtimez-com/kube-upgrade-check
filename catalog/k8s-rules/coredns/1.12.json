@@ -16,7 +16,10 @@
   },
   "quote": "plugin/secondary: Make transfer property mandatory",
   "remediation": "Every `secondary` block must name where to transfer the zone from; a block without it fails Corefile parsing from 1.12.2.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*secondary\\\\b\")) | $n + \": \" + .'  # each printed secondary block must carry a transfer from line"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*secondary\\\\b\")) | $n + \": \" + .'  # each printed secondary block must carry a transfer from line",
+  "introducedIn": [
+   "1.12.2"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.12-bind-link-local-ipv4-zone-removed",
@@ -35,7 +38,10 @@
   },
   "quote": "plugin/bind: Remove zone for link-local IPv4",
   "remediation": "Reverse lookups for 169.254.0.0/16 addresses are no longer answered by the bound server; nothing to do unless something resolved link-local PTRs through CoreDNS.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*bind\\\\b\")) | $n + \": \" + .'  # each printed bind directive stops serving the link-local reverse zone"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*bind\\\\b\")) | $n + \": \" + .'  # each printed bind directive stops serving the link-local reverse zone",
+  "introducedIn": [
+   "1.12.2"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.12-doq-concurrent-streams-limited",
@@ -47,7 +53,10 @@
   },
   "quote": "plugin/quic: Limit concurrent DoQ streams and goroutines",
   "remediation": "Heavy DoQ clients that opened unbounded streams are throttled from 1.12.2; watch for client-side timeouts after the hop.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*quic://\")) | $n + \": \" + .'  # each printed DoQ server block enforces a stream cap"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*quic://\")) | $n + \": \" + .'  # each printed DoQ server block enforces a stream cap",
+  "introducedIn": [
+   "1.12.2"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.12-file-auto-refused-without-next-plugin",
@@ -69,6 +78,9 @@
   "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*(file|auto)\\\\b\")) | $n + \": \" + .'  # each printed file/auto block answers REFUSED for names it does not own",
   "coversNotes": [
    "plugin/auto: Return REFUSED when no next plugin is available"
+  ],
+  "introducedIn": [
+   "1.12.3"
   ]
  },
  {
@@ -88,7 +100,10 @@
   },
   "quote": "plugin/route53: Port to AWS Go SDK v2",
   "remediation": "SDK v2 resolves credentials, regions and endpoints differently (no `AWS_SDK_LOAD_CONFIG` gate, IMDSv2 by default, endpoint options). Test the route53 plugin's auth path on 1.12.3 before rolling it out.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*route53\\\\b\")) | $n + \": \" + .'  # each printed route53 block authenticates through SDK v2 after 1.12.3"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*route53\\\\b\")) | $n + \": \" + .'  # each printed route53 block authenticates through SDK v2 after 1.12.3",
+  "introducedIn": [
+   "1.12.3"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.12-header-deprecated-syntax-removed",
@@ -104,7 +119,10 @@
   },
   "quote": "plugin/header: Remove deprecated syntax",
   "remediation": "Prefix every action inside `header { … }` with `query` or `response` (`header { response set ra }`), the selector form introduced in 1.9.4. A line like `set ra` used to default to response; from 1.12.4 it fails Corefile parsing (`invalid selector`) and CoreDNS does not start.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*(set|clear)\\\\b\")) | $n + \": \" + .'  # a printed set/clear line inside a header block has no selector and is rejected at 1.12.4"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*(set|clear)\\\\b\")) | $n + \": \" + .'  # a printed set/clear line inside a header block has no selector and is rejected at 1.12.4",
+  "introducedIn": [
+   "1.12.4"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.12-metrics-server-timeouts",
@@ -123,7 +141,10 @@
   },
   "quote": "plugin/metrics: Add timeouts to metrics HTTP server",
   "remediation": "Very slow scrapers (or huge /metrics pages) can be cut off by the new server timeouts from 1.12.4; check for scrape errors after the hop.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*prometheus\\\\b\")) | $n + \": \" + .'  # each printed metrics endpoint enforces request timeouts"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*prometheus\\\\b\")) | $n + \": \" + .'  # each printed metrics endpoint enforces request timeouts",
+  "introducedIn": [
+   "1.12.4"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.12-trace-dd-trace-go-v2",
@@ -142,6 +163,9 @@
   },
   "quote": "plugin/trace: Migrate dd-trace-go v1 to v2",
   "remediation": "Datadog-backed trace setups should re-verify agent compatibility and tag names after 1.12.4.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*trace\\\\b\")) | $n + \": \" + .'  # each printed trace directive pointing at Datadog uses the v2 client"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*trace\\\\b\")) | $n + \": \" + .'  # each printed trace directive pointing at Datadog uses the v2 client",
+  "introducedIn": [
+   "1.12.4"
+  ]
  }
 ]

@@ -16,6 +16,9 @@
   "verifyCommand": "kubectl -n kube-system get ds aws-node -o json | jq -r '.spec.template.spec.containers[] | .env[]? | select(.name == \"ENABLE_NFTABLES\") | \"\\(.name)=\\(.value)\"'  # a printed line is a setting v1.13.2+ no longer honours",
   "coversNotes": [
    "ENABLE_NFTABLES (introduced in v1.12.1, deprecated in v1.13.2+) Type: Boolean as a String"
+  ],
+  "introducedIn": [
+   "1.13.2"
   ]
  },
  {
