@@ -35,7 +35,10 @@
   },
   "quote": "plugin/route53: deprecate plaintext secret in Corefile for route53 plugin",
   "remediation": "Move the credentials out of the Corefile: use an IAM role (IRSA / instance profile) or the standard AWS environment/shared-config; the `aws_access_key` option is deprecated and will be removed.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | select(any((.data // {})[]; test(\"^\\\\s*aws_access_key\\\\b\"))) | .metadata.name'  # each ConfigMap printed still embeds AWS credentials in its Corefile (values deliberately not printed)"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | select(any((.data // {})[]; test(\"^\\\\s*aws_access_key\\\\b\"))) | .metadata.name'  # each ConfigMap printed still embeds AWS credentials in its Corefile (values deliberately not printed)",
+  "introducedIn": [
+   "1.9.2"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.9-template-servfail-on-regex-no-match",
@@ -54,7 +57,10 @@
   },
   "quote": "plugin/template: return SERVFAIL for zone-match regex-no-match case",
   "remediation": "Names inside a template's zone that matched none of its `match` regexes used to fall through silently; from 1.9.3 they get SERVFAIL unless `fallthrough` is set. Add `fallthrough` where the next plugin was meant to answer.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*template\\\\b\")) | $n + \": \" + .'  # each printed template block SERVFAILs unmatched names unless fallthrough is set"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*template\\\\b\")) | $n + \": \" + .'  # each printed template block SERVFAILs unmatched names unless fallthrough is set",
+  "introducedIn": [
+   "1.9.3"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.9-forward-sockets-open-metric-removed",
@@ -66,7 +72,10 @@
   },
   "quote": "plugin/forward: remove unused coredns_forward_sockets_open metric",
   "remediation": "Drop the series from dashboards and alerts.",
-  "verifyCommand": "kubectl get prometheusrules -A -o json 2>/dev/null | jq -r '.items[] | select(.spec | tostring | test(\"coredns_forward_sockets_open\")) | \"\\(.metadata.namespace)/\\(.metadata.name)\"'  # rules printed reference a series removed in 1.9.4"
+  "verifyCommand": "kubectl get prometheusrules -A -o json 2>/dev/null | jq -r '.items[] | select(.spec | tostring | test(\"coredns_forward_sockets_open\")) | \"\\(.metadata.namespace)/\\(.metadata.name)\"'  # rules printed reference a series removed in 1.9.4",
+  "introducedIn": [
+   "1.9.4"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.9-forward-health-checks-respect-force-tcp",

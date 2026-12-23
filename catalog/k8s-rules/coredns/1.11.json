@@ -112,7 +112,10 @@
   },
   "quote": "Return RcodeServerFailure when DNS64 has no next plugin",
   "remediation": "A server block with `dns64` but no upstream (forward) after it now answers SERVFAIL instead of an empty answer; add the upstream the synthesis needs.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*dns64\\\\b\")) | $n + \": \" + .'  # each printed dns64 block needs a forward after it"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*dns64\\\\b\")) | $n + \": \" + .'  # each printed dns64 block needs a forward after it",
+  "introducedIn": [
+   "1.11.3"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.11-tls-paths-relative-to-root",
@@ -131,7 +134,10 @@
   },
   "quote": "plugin/tls: respect the path specified by root plugin",
   "remediation": "In a server block that also sets `root`, relative `tls` file paths are now resolved under that directory (they were resolved from the working directory). Use absolute paths or move the files.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*(tls|root)\\\\b\")) | $n + \": \" + .'  # a block printing both root and a relative tls path resolves the certificates differently after 1.11.2"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*(tls|root)\\\\b\")) | $n + \": \" + .'  # a block printing both root and a relative tls path resolves the certificates differently after 1.11.2",
+  "introducedIn": [
+   "1.11.2"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.11-kubernetes-ptr-only-with-hostname",
@@ -149,8 +155,11 @@
    "value": "^kubernetes$"
   },
   "quote": "plugin/kubernetes: only create PTR records for endpoints with hostname defined",
-  "remediation": "At 1.11.4 reverse lookups for pod IPs behind headless Services answer only when the endpoint sets a hostname; 1.12.1 reverts this. If reverse resolution matters, skip 1.11.4 and go to 1.12.1+.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*kubernetes\\\\b\")) | $n + \": \" + .'  # the printed kubernetes block stops answering hostname-less PTRs at exactly 1.11.4"
+  "remediation": "On 1.11.4 and 1.12.0 reverse lookups for pod IPs behind headless Services answer only when the endpoint sets a hostname; 1.12.1 reverts this. Landing on 1.12.1 or later nothing changes. If reverse resolution matters, do not stop at 1.11.4 or 1.12.0.",
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*kubernetes\\\\b\")) | $n + \": \" + .'  # the printed kubernetes block does not answer hostname-less PTRs on 1.11.4 and 1.12.0",
+  "introducedIn": [
+   "1.11.4"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.11-file-parse-errors-are-fatal",
@@ -169,6 +178,9 @@
   },
   "quote": "plugin/file: return error when parsing the file fails",
   "remediation": "A zone file with a syntax error used to load partially; from 1.11.4 file.Parse reports the error — at startup this stops CoreDNS, at reload the old zone stays. The auto plugin loads its directory through the same parser (plugin/auto/walk.go), so its zone files are affected too. Validate every zone file before the hop.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*(file|auto)\\\\b\")) | $n + \": \" + .'  # each printed file zone / auto directory must parse cleanly on 1.11.4+"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*(file|auto)\\\\b\")) | $n + \": \" + .'  # each printed file zone / auto directory must parse cleanly on 1.11.4+",
+  "introducedIn": [
+   "1.11.4"
+  ]
  }
 ]

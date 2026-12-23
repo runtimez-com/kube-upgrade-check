@@ -33,7 +33,7 @@
  {
   "ruleId": "rtz-coredns-1.13-geoip-missing-coordinates-deprecation",
   "severity": "MEDIUM",
-  "title": "geoip: missing latitude/longitude will stop being reported as 0",
+  "title": "geoip: missing latitude/longitude are an empty string from 1.13.2, no longer 0",
   "detection": {
    "kind": "NOT_DETECTABLE",
    "reason": "what consumes the geoip metadata (templates, log formats) is a Corefile value"
@@ -46,8 +46,11 @@
    "value": "^geoip$"
   },
   "quote": "Users relying on 0 as a sentinel value should update their logic before this change takes effect.",
-  "remediation": "Templates or log formats that treat `0` as \"unknown location\" must handle an empty string instead before the next release.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*geoip\\\\b\")) | $n + \": \" + .'  # each printed geoip block's missing coordinates change from 0 to empty"
+  "remediation": "Templates or log formats that treat `0` as \"unknown location\" must handle an empty string before 1.13.2 runs. CoreDNS's 1.13.2 note announces the change for the next release, but 1.13.2 already makes it.",
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*geoip\\\\b\")) | $n + \": \" + .'  # each printed geoip block's missing coordinates change from 0 to empty at 1.13.2",
+  "introducedIn": [
+   "1.13.2"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.13-auto-regex-length-limited",
@@ -66,7 +69,10 @@
   },
   "quote": "plugin/auto: Limit regex length",
   "remediation": "From 1.13.2 the auto block's directory regex is capped at 10000 characters (plugin/auto maxRegexpLen) and a longer one is rejected at Corefile load. Real-world regexes are far below the cap; only generated ones need a look.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*auto\\\\b\")) | $n + \": \" + .'  # each printed auto directive's regex is length-checked"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*auto\\\\b\")) | $n + \": \" + .'  # each printed auto directive's regex is length-checked",
+  "introducedIn": [
+   "1.13.2"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.13-multisocket-socket-count-capped",
@@ -85,7 +91,10 @@
   },
   "quote": "plugin/multisocket: Cap num sockets to prevent OOM",
   "remediation": "A `multisocket` count above the new cap is clamped/rejected from 1.13.2; check the configured value.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*multisocket\\\\b\")) | $n + \": \" + .'  # each printed multisocket directive is subject to the cap"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*multisocket\\\\b\")) | $n + \": \" + .'  # each printed multisocket directive is subject to the cap",
+  "introducedIn": [
+   "1.13.2"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.13-sign-rejects-invalid-utf8",
@@ -104,7 +113,10 @@
   },
   "quote": "plugin/sign: Reject invalid UTF‑8 dbfile token",
   "remediation": "Zone files with non-UTF-8 bytes fail to sign from 1.13.1; clean them up.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*sign\\\\b\")) | $n + \": \" + .'  # each printed sign block's dbfile must be valid UTF-8"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*sign\\\\b\")) | $n + \": \" + .'  # each printed sign block's dbfile must be valid UTF-8",
+  "introducedIn": [
+   "1.13.1"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.13-forward-noerror-not-a-failover-trigger",
@@ -123,6 +135,9 @@
   },
   "quote": "plugin/forward: Disallow NOERROR in failover",
   "remediation": "Remove NOERROR from the `failover` option of forward blocks (only forward blocks that use failover are named). From 1.13.2 the parser reports `NoError cannot be used in failover` and CoreDNS exits at startup.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*failover\\\\b.*\\\\bNOERROR\\\\b\")) | $n + \": \" + .'  # a printed failover line lists NOERROR, which 1.13.2 rejects at startup"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*failover\\\\b.*\\\\bNOERROR\\\\b\")) | $n + \": \" + .'  # a printed failover line lists NOERROR, which 1.13.2 rejects at startup",
+  "introducedIn": [
+   "1.13.2"
+  ]
  }
 ]

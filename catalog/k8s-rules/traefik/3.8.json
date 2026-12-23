@@ -85,7 +85,7 @@
       "reason": "only HTTPS listeners of Traefik's Kubernetes Gateway API provider get the dedicated TLS options"
     },
     "quote": "For the same reason, a server name served both by a listener and by a router coming from another provider, on the same entry point, is now served with two different sets of TLS options. Traefik reports this as a conflict, and falls back to the `default` TLS options for that server name, or disables the routers involved when the `core.strictTLSOptions` option is enabled.",
-    "remediation": "From 3.8 the parent router of each HTTPS listener carries TLS options dedicated to that listener, built from Traefik's defaults plus the client-certificate validation of `spec.tls.frontend` only (`gateway/kubernetes.go` at v3.8.0; the listener's own TLS options are a TODO there). So \"the `default` TLS options is not applied to those listeners anymore\": a clientAuth policy on the `default` TLSOption must move to the Gateway's `spec.tls.frontend` validation, and a minVersion / cipherSuites policy cannot be set on a Gateway HTTPS listener in 3.8.0 at all — keep such hosts on an IngressRoute with a TLSOption, or accept Traefik's defaults. A host served both by a Gateway listener and an IngressRoute / Ingress on the same entry point now conflicts: it falls back to `default`, or with `--core.strictTLSOptions=true` its routers are DISABLED (an outage). Serve each host from one provider.",
+    "remediation": "From 3.8 the parent router of each HTTPS listener carries TLS options dedicated to that listener, built from Traefik's defaults plus the client-certificate validation of `spec.tls.frontend`, and from 3.8.3 the listener's own `traefik.io/tls-*` options (3.8.0–3.8.2 ignore them). So \"the `default` TLS options is not applied to those listeners anymore\": a clientAuth policy on the `default` TLSOption must move to the Gateway's `spec.tls.frontend` validation, and a minVersion / cipherSuites policy must move to the listener's `tls.options` (`traefik.io/tls-min-version`, `traefik.io/tls-cipher-suites`), which needs 3.8.3 — on 3.8.0–3.8.2 keep such hosts on an IngressRoute with a TLSOption. A host served both by a Gateway listener and an IngressRoute / Ingress on the same entry point now conflicts: it falls back to `default`, or with `--core.strictTLSOptions=true` its routers are DISABLED (an outage). Serve each host from one provider.",
     "verifyCommand": "kubectl get tlsoptions.traefik.io -A -o custom-columns='NS:.metadata.namespace,NAME:.metadata.name,MIN:.spec.minVersion,CLIENTAUTH:.spec.clientAuth.clientAuthType' 2>/dev/null; kubectl get gateways.gateway.networking.k8s.io -A -o json | jq -r '.items[] | .metadata.namespace + \"/\" + .metadata.name + \"  https=\" + ([.spec.listeners[] | select(.protocol == \"HTTPS\") | (.hostname // \"*\")] | join(\",\"))' # a default TLSOption printed no longer applies to the https listeners printed; a hostname also served by an IngressRoute/Ingress conflicts",
     "introducedIn": [
       "3.8.0"
@@ -214,6 +214,345 @@
     "verifyCommand": "kubectl get middlewares.traefik.io -A -o json | jq -r '.items[] | select(.spec.plugin != null) | select(.spec.plugin | tostring | test(\"urn:k8s:configmap:\")) | .metadata.namespace + \"/\" + .metadata.name' # each Middleware printed needs its referenced ConfigMap keys present",
     "introducedIn": [
       "3.8.0"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-empty-cross-provider-namespaces-refuses-all",
+    "severity": "HIGH",
+    "title": "An empty crossProviderNamespaces now refuses every cross-provider reference — before, it allowed them all",
+    "detection": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)^--?providers\\.kubernetes(crd|ingress|gateway)\\.crossprovidernamespaces=\\s*$",
+      "reason": "checked in the Traefik workload's container args only (Deployment or DaemonSet) — an empty list in a static configuration file (`crossProviderNamespaces: []`) or in a TRAEFIK_PROVIDERS_* environment variable behaves the same and is not scanned"
+    },
+    "quote": "**[k8s/ingress, k8s/crd, k8s/gatewayapi]** Reject cross-provider references when crossProviderNamespaces is empty ([#14384](https://github.com/traefik/traefik/pull/14384) @youkoulayley)",
+    "remediation": "Before 2.11.65 / 3.7.21 / 3.8.1 an EMPTY `crossProviderNamespaces` was read as \"not set\", so every namespace could reference another provider's objects. From those releases it means what it says: no namespace may. On the provider it is set for, an IngressRoute or Ingress that names a middleware, TLS option, servers transport or service of another provider (`auth@file`, `api@internal`, and on an Ingress every `…@kubernetescrd` annotation) loses its route. List the namespaces that need such references, or remove the option to keep them unrestricted. The migration guide does not mention this change.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | . as $w | .spec.template.spec.containers[] | (.args // [])[] | select(test(\"(?i)^--?providers\\\\.kubernetes(crd|ingress|gateway)\\\\.crossprovidernamespaces=\\\\s*$\")) | $w.metadata.namespace + \"/\" + $w.metadata.name + \"  \" + .' # each row is a provider whose cross-provider references all stop working; a static configuration file or environment variables are not listed, read them too",
+    "introducedIn": [
+      "2.11.65",
+      "3.7.21",
+      "3.8.1"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-gateway-listener-tls-options-validated",
+    "severity": "HIGH",
+    "title": "Gateway listeners with an unsupported traefik.io/ TLS option are rejected, and overlapping HTTPS listeners must agree",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the Gateway projection carries each listener's name, port, protocol, hostname and allowedRoutes, not `spec.listeners[].tls.options`; the Traefik workloads with the Gateway provider are named as candidates"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)providers\\.kubernetesgateway"
+    },
+    "quote": "A listener in `Terminate` mode with any other `traefik.io/` option, which was ignored before, is no longer accepted. HTTPS listeners of different `Gateway` resources with overlapping hostnames on the same port must declare the same TLS options, otherwise the listeners of the newer `Gateway` resources are reported as `Conflicted`.",
+    "remediation": "Traefik ignored `spec.listeners[].tls.options` until 3.8.3. From 3.8.3 it applies `traefik.io/tls-min-version`, `tls-max-version`, `tls-cipher-suites`, `tls-curve-preferences` and `tls-sni-strict`; a listener with any other `traefik.io/` key, or an invalid value for one of these, is not accepted and its routes stop being served. Two Gateways whose HTTPS listeners overlap on a hostname and port must set identical options, and a listener that sets none counts as different: the older Gateway keeps the hostname and the newer one's listener is refused. Listeners in a ListenerSet follow the same rules. Options of other implementations (another prefix) are still ignored. Correct or remove the keys the command prints before upgrading.",
+    "verifyCommand": "for k in gateways listenersets; do kubectl get $k.gateway.networking.k8s.io -A -o json 2>/dev/null | jq -r '.items[] | . as $g | .spec.listeners[] | select(.protocol == \"HTTPS\" or .protocol == \"TLS\") | $g.kind + \" \" + $g.metadata.namespace + \"/\" + $g.metadata.name + (if $g.spec.parentRef then \" parent=\" + ($g.spec.parentRef.namespace // $g.metadata.namespace) + \"/\" + $g.spec.parentRef.name else \"\" end) + \" created=\" + ($g.metadata.creationTimestamp // \"-\") + \" listener=\" + .name + \" port=\" + ((.port // 0) | tostring) + \" host=\" + (.hostname // \"*\") + \" options=\" + ((((.tls // {}).options // {}) | with_entries(select(.key | startswith(\"traefik.io/\")))) | tojson)'; done # an unknown traefik.io/ key or bad value rejects the listener at 3.8.3; two HTTPS rows of different Gateways with the same port, an overlapping host and different options (none counts as different) reject the newer one; a ListenerSet counts as its parent Gateway, whose age decides",
+    "introducedIn": [
+      "3.8.3"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-backendtlspolicy-options-validated",
+    "severity": "HIGH",
+    "title": "A BackendTLSPolicy with an unsupported traefik.io/ option is rejected and its routes are not served",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "BackendTLSPolicy objects are not collected; the Traefik workloads with the Gateway provider are named as candidates"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)providers\\.kubernetesgateway"
+    },
+    "quote": "A `BackendTLSPolicy` with any other `traefik.io/` option, which was ignored before, is no longer accepted, and the routes to its backend are not served.",
+    "remediation": "From 3.7.23 / 3.8.3 Traefik reads the `traefik.io/` keys of `spec.options`: `tls-min-version`, `tls-max-version`, `tls-cipher-suites` and `tls-curve-preferences`. Any other `traefik.io/` key, an unknown version, cipher or curve name, or a minimum above the maximum makes the policy not accepted, and the routes to its Service stop being served. Valid keys that were ignored until now start to apply, so a backend that cannot meet them is refused. Correct or remove the keys the command prints before upgrading.",
+    "verifyCommand": "kubectl get backendtlspolicies.gateway.networking.k8s.io -A -o json 2>/dev/null | jq -r '.items[] | select((.spec.options // {}) | keys | any(startswith(\"traefik.io/\"))) | .metadata.namespace + \"/\" + .metadata.name + \"  \" + (.spec.options | tojson)' # each policy printed is validated from 3.7.23 / 3.8.3; an unknown traefik.io/ key or value takes its routes down",
+    "introducedIn": [
+      "3.7.23",
+      "3.8.3"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-serverstransport-tls-fields-take-effect",
+    "severity": "HIGH",
+    "title": "ServersTransport minVersion with no maxVersion, or equal to it, now takes effect, and one invalid TLS value drops all of its TLS settings",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the ServersTransport projection carries minVersion, not maxVersion or cipherSuites, so whether this one was ignored or partly corrected before cannot be read; those that set minVersion are named — one that sets only cipherSuites or maxVersion is not, nor is a servers transport of the file provider"
+    },
+    "scope": {
+      "kind": "SPEC_FIELD_PRESENT",
+      "objectKind": "ServersTransport",
+      "target": "minVersion"
+    },
+    "quote": "An HTTP servers transport that sets `minVersion` without `maxVersion` is no longer rejected. Before, Traefik logged an error and used the default TLS configuration for this servers transport, ignoring all its TLS fields. These fields now apply, and the backends that do not support the minimum TLS version are refused.",
+    "remediation": "Two changes from 3.7.22 / 3.8.2. (1) A `ServersTransport` with `minVersion` and no `maxVersion`, or with `maxVersion` equal to it, was replaced by the default TLS configuration, so its `rootCAs`, `serverName`, `insecureSkipVerify` and client certificates were ignored too; all of them now apply, and a backend that cannot negotiate the minimum version, or whose certificate fails the CA that was being ignored, starts returning errors. (2) The CRD provider used to drop only the invalid value (an unknown cipher suite, an unknown version); now one invalid value makes Traefik ignore every TLS field of that ServersTransport, including its CA and client certificate. TLS version and cipher fields next to `spiffe`, rejected until now, apply too. Check each object the command prints against its backend before upgrading, and see `core.strictHTTPServersTransport` to fail the routers instead of falling back.",
+    "verifyCommand": "kubectl get serverstransports.traefik.io -A -o json | jq -r '.items[] | select(.spec.minVersion != null or .spec.maxVersion != null or .spec.cipherSuites != null) | .metadata.namespace + \"/\" + .metadata.name + \"  min=\" + (.spec.minVersion // \"-\") + \" max=\" + (.spec.maxVersion // \"-\") + \" ciphers=\" + ((.spec.cipherSuites // []) | join(\",\")) + \" ca=\" + ((.spec.rootCAs != null or .spec.rootCAsSecrets != null) | tostring)' # min set with max=-, or min equal to max, was ignored until now and starts to apply; one unknown version or cipher name drops every TLS field of the object",
+    "introducedIn": [
+      "3.7.22",
+      "3.8.2"
+    ],
+    "requiresInstalledSince": [
+      "3.7.0",
+      "3.8.0"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-ingress-nginx-forward-auth-headers-derived",
+    "severity": "MEDIUM",
+    "title": "Ingress-NGINX auth-url: the identity headers sent to the auth service come from the request itself, not from the client or the load balancer",
+    "detection": {
+      "kind": "ANNOTATION_KEY_PRESENT",
+      "objectKind": "Ingress",
+      "target": "nginx.ingress.kubernetes.io/auth-url",
+      "reason": "checked the nginx.ingress.kubernetes.io/auth-url annotation on Ingress — a global auth URL (`--providers.kubernetesingressnginx.globalauthurl`) puts every Ingress of the provider in scope and is not read here, nor are Ingresses that only combine rewrite-target with custom-http-errors or $request_uri in a snippet"
+    },
+    "gate": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)providers\\.kubernetesingressnginx",
+      "reason": "only Traefik's Kubernetes Ingress NGINX provider translates this annotation"
+    },
+    "quote": "For example, an `X-Real-IP` header set by a load balancer in front of Traefik is not used: `X-Real-IP` is the first address of the `X-Forwarded-For` header when the entrypoint trusts the forwarded headers, and the IP address of the connection otherwise.",
+    "remediation": "From 3.7.23 / 3.8.3 Traefik sets `X-Original-Url`, `X-Original-Uri`, `X-Original-Method`, `X-Auth-Request-Redirect`, `X-Real-IP` and `X-Scheme` on the auth request itself and drops any value it received; `X-Sent-From` is removed. Where the entry point trusts the load balancer, `X-Real-IP` is now the FIRST `X-Forwarded-For` address, not the `X-Real-IP` the load balancer set. A client can forge that address if the load balancer appends to a received `X-Forwarded-For`: make it overwrite the header before an auth service relies on `X-Real-IP`. Where the load balancer is not trusted, the value stays the connection address, as before. With `rewrite-target`, `X-Original-Uri`, `X-Original-Url` and `X-Auth-Request-Redirect` now carry the path the client asked for, not the rewritten one, so path rules in the auth service and login redirects must expect it. The same original path now reaches `$request_uri` / `$escaped_request_uri` in snippets and the `X-Original-Uri` header of a `custom-http-errors` backend, also on an Ingress without `auth-url`. An `auth-snippet` with `proxy_set_header` still overrides these values.",
+    "verifyCommand": "kubectl get ingress -A -o json | jq -r '.items[] | select((.metadata.annotations // {})[\"nginx.ingress.kubernetes.io/auth-url\"] != null) | .metadata.namespace + \"/\" + .metadata.name + \"  rewrite=\" + (.metadata.annotations[\"nginx.ingress.kubernetes.io/rewrite-target\"] // \"-\")'; kubectl get deploy,ds -A -o json | jq -r '.items[] | . as $w | .spec.template.spec.containers[] | (.args // [])[] | select(test(\"(?i)(globalauthurl|forwardedheaders)\")) | $w.metadata.namespace + \"/\" + $w.metadata.name + \"  \" + .' # the auth service of each Ingress printed gets the new headers; forwardedheaders rows show which entry points trust a load balancer, whose X-Forwarded-For then decides X-Real-IP; globalauthurl puts every Ingress in scope",
+    "introducedIn": [
+      "3.7.23",
+      "3.8.3"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-crds-must-be-updated-for-servers-transport-tls",
+    "severity": "MEDIUM",
+    "title": "CRDs must be updated before using the new ServersTransport TLS fields",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the CRD projection carries served version names, not the schema, so whether the new fields are present cannot be read"
+    },
+    "scope": {
+      "kind": "KIND_PRESENT",
+      "objectKind": "ServersTransport"
+    },
+    "quote": "To use these new options with the `ServersTransport` and `ServersTransportTCP` resources, the Kubernetes CRDs must be updated in the cluster before upgrading Traefik.",
+    "remediation": "Apply `kubernetes-crd-definition-v1.yml` of the target line before upgrading (`helm upgrade` does not upgrade the chart's CRDs). Until then the apiserver prunes the fields added in 2.11.66 / 3.7.22 / 3.8.2 — `curvePreferences` on `ServersTransport`, and `cipherSuites`, `minVersion`, `maxVersion` and `curvePreferences` under `tls` of `ServersTransportTCP` (on 2.11, all four on `ServersTransport`) — so an object that sets them is stored without them and the backend connection keeps the old TLS settings. `kubectl apply` reports the unknown field; Helm and most controllers do not.",
+    "verifyCommand": "kubectl get crd serverstransports.traefik.io -o json | jq -r '[.spec.versions[].schema.openAPIV3Schema.properties.spec.properties | has(\"curvePreferences\")] | \"curvePreferences in ServersTransport schema: \" + (. | tostring)' # false = the new CRDs are not applied",
+    "introducedIn": [
+      "2.11.66",
+      "3.7.22",
+      "3.8.2"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-wasm-plugin-mounts-confine-symlinks",
+    "severity": "MEDIUM",
+    "title": "WASM plugins can no longer follow symbolic links out of their mounted directories",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "what a plugin reads inside its mounts, and where the links there point, is not a field of any collected object; the Traefik workloads that configure plugin mounts in their args are named"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)experimental\\.(local)?plugins\\.[^.]+\\.settings\\.mounts"
+    },
+    "quote": "A symbolic link with a target outside the mounted directory is no longer followed, and accessing it fails.",
+    "remediation": "Only WASM plugins with `settings.mounts` are affected; Yaegi plugins are not. From 3.7.21 / 3.8.1 a link that leaves the mounted directory, or has an absolute target even inside it, fails to open, and the plugin can no longer create links there. A ConfigMap, Secret or projected volume keeps working when the ROOT of the volume is mounted, because its links are relative. Mount the directory that holds the real file as well, and point the plugin at it.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | . as $w | .spec.template.spec.containers[] | (.args // [])[] | select(test(\"(?i)experimental\\\\.(local)?plugins\\\\.[^.]+\\\\.settings\\\\.mounts\")) | $w.metadata.namespace + \"/\" + $w.metadata.name + \"  \" + .' # each row is a plugin mount: check that the plugin reads no link that is absolute or leaves the directory; plugins configured in a static configuration file are not listed",
+    "introducedIn": [
+      "3.7.21",
+      "3.8.1"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-file-provider-unreadable-ca-fails-closed",
+    "severity": "MEDIUM",
+    "title": "File provider: a CA file that exists but cannot be read now fails TLS instead of being skipped",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the file provider's dynamic configuration and the CA files it names live inside the Traefik pod, not on a collected object; the Traefik workloads that run the file provider are named"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)providers\\.file\\."
+    },
+    "quote": "The TLS option that references it fails, and its routers no longer accept TLS connections. The servers transport that references it rejects every backend certificate.",
+    "remediation": "Until 2.11.65 / 3.7.21 / 3.8.1 an unreadable `clientAuth.caFiles` or `rootCAs` entry (a directory, or a file without read permission) was skipped, which silently weakened client-certificate or backend verification. Now it fails: routers using that TLS option refuse TLS, and a servers transport using it rejects every backend. Look for a permission or is-a-directory error in the current Traefik log (after the upgrade it reads \"Unable to read CA\"), and check that each path is a file the Traefik user can read (a Secret mounted with a restrictive `defaultMode` is the usual cause) before upgrading.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | . as $w | .spec.template.spec.containers[] | (.args // [])[] | select(test(\"(?i)providers\\\\.file\\\\.\")) | $w.metadata.namespace + \"/\" + $w.metadata.name + \"  \" + .' # each row runs the file provider: check the caFiles and rootCAs paths in the files it loads are regular files the Traefik user can read",
+    "introducedIn": [
+      "2.11.65",
+      "3.7.21",
+      "3.8.1"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-entrypoint-tls-options-resolved-per-router",
+    "severity": "MEDIUM",
+    "title": "An entry point's TLS options name without a provider is now resolved for each router on its own",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "which provider each router comes from is runtime state; the Traefik workloads whose entry point names TLS options without an @provider suffix are listed (`default` never has one and is not affected)"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)entrypoints\\.[^.]+\\.http\\.tls\\.options=[^@]+$"
+    },
+    "quote": "**[server]** Fix TLS options shared across routers on the same entry point ([#14421](https://github.com/traefik/traefik/pull/14421) @kevinpollet)",
+    "remediation": "Routers without their own `tls` section take the entry point's `http.tls`. They all shared one object, so an options name without a provider (`strict`, not `strict@file`) was resolved once, with the provider of whichever router came last, and applied to all. That decided the TLS configuration of every host on the entry point. From 2.11.65 / 3.7.21 / 3.8.1 each host gets the options of its own router's provider: one that was served with another provider's options, or refused because the last router's provider had none, changes. Minimum version, ciphers and client-certificate checks can differ where two providers define the same name. A router whose own provider has no such option was already in error and stays so. Write the name with its provider (`strict@file`, `namespace-name@kubernetescrd`) before upgrading; a name that already has one is not affected. The migration guide does not mention this change.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | . as $w | .spec.template.spec.containers[] | (.args // [])[] | select(test(\"(?i)entrypoints\\\\.[^.]+\\\\.http\\\\.tls\\\\.options=(?!default$)[^@]+$\")) | $w.metadata.namespace + \"/\" + $w.metadata.name + \"  \" + .' # each row names TLS options without @provider: add the provider before upgrading; a static configuration file is not listed",
+    "introducedIn": [
+      "2.11.65",
+      "3.7.21",
+      "3.8.1"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-ingress-status-falls-back-to-cluster-ip",
+    "severity": "MEDIUM",
+    "title": "With a ClusterIP publishedService, Ingress status now carries the ClusterIP — DNS tools may publish an internal address",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "whether the published Service is of type ClusterIP without externalIPs is not joined to the flag here; the Traefik workloads that set publishedService are named"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)providers\\.kubernetesingress\\.ingressendpoint\\.publishedservice="
+    },
+    "quote": "**[k8s/ingress]** Fallback to ClusterIP when published service has no ExternalIPs ([#13357](https://github.com/traefik/traefik/pull/13357) @goingforstudying-ctrl)",
+    "remediation": "Only when `--providers.kubernetesingress.ingressendpoint.publishedservice` names a Service of type ClusterIP with no `externalIPs` (headless Services are skipped; LoadBalancer and NodePort are unchanged). Until 3.8.1 the Ingress status stayed empty; from 3.8.1 it holds the Service's ClusterIP, so ExternalDNS or any tool that reads Ingress status starts publishing an address that is usually reachable only inside the cluster. If such a tool watches these Ingresses, remove `publishedService` and set `ingressEndpoint.ip` or `.hostname` to the public address instead (both are ignored while `publishedService` is set), or give the record its target explicitly (ExternalDNS: the `target` annotation), before upgrading. The 3.7 line does not have this change, and the migration guide does not mention it.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | . as $w | .spec.template.spec.containers[] | (.args // [])[] | select(test(\"(?i)providers\\\\.kubernetesingress\\\\.ingressendpoint\\\\.publishedservice=\")) | $w.metadata.namespace + \"/\" + $w.metadata.name + \"  \" + .' # read the Service named after = with kubectl get svc: type ClusterIP and no EXTERNAL-IP means its ClusterIP appears in every Ingress status from 3.8.1",
+    "introducedIn": [
+      "3.8.1"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-tcp-tls-handshake-bounded-by-read-timeout",
+    "severity": "LOW",
+    "title": "TCP routers with TLS termination: the handshake must finish within the entry point readTimeout",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "how long a client takes to complete its TLS handshake is request-time behaviour; the IngressRouteTCP objects with a tls section are named"
+    },
+    "scope": {
+      "kind": "SPEC_FIELD_PRESENT",
+      "objectKind": "IngressRouteTCP",
+      "target": "tls"
+    },
+    "quote": "**[tls, server, tcp]** Apply the entryPoint readTimeout to the TLS handshake of TCP routers ([#14431](https://github.com/traefik/traefik/pull/14431) @rtribotte)",
+    "remediation": "A TCP client that opens the connection and then stalls in the TLS handshake used to be able to hold it open; from 2.11.67 / 3.7.23 / 3.8.3 it is closed after the entry point's `transport.respondingTimeouts.readTimeout` (60s by default, 0 = no limit). Only routers where Traefik terminates TLS are affected, not passthrough. A normal client is far below 60s, so act only if you set a very short readTimeout on an entry point that serves TCP.",
+    "verifyCommand": "kubectl get ingressroutetcps.traefik.io -A -o json | jq -r '.items[] | select(.spec.tls != null and (.spec.tls.passthrough // false) == false) | .metadata.namespace + \"/\" + .metadata.name + \"  entryPoints=\" + ((.spec.entryPoints // []) | join(\",\"))'; kubectl get deploy,ds -A -o json | jq -r '.items[] | . as $w | .spec.template.spec.containers[] | (.args // [])[] | select(test(\"(?i)respondingtimeouts\\\\.readtimeout\")) | $w.metadata.namespace + \"/\" + $w.metadata.name + \"  \" + .' # the routes printed have their handshake bounded by the readTimeout of their entry point; no readtimeout row means the 60s default",
+    "introducedIn": [
+      "2.11.67",
+      "3.7.23",
+      "3.8.3"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-strict-http-servers-transport-available",
+    "severity": "LOW",
+    "title": "core.strictHTTPServersTransport: fail the routers instead of falling back to default backend TLS",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "this is Traefik static configuration, and whether a servers transport is invalid is only decided when Traefik builds it"
+    },
+    "quote": "The option is disabled by default, to preserve the existing behavior, but enabling it is recommended. Without it, Traefik logs a warning for each servers transport that falls back to the default TLS configuration.",
+    "remediation": "Nothing changes until you set it. A servers transport with an invalid TLS option still falls back to the default TLS configuration, which drops its CA, client certificate and minimum version. With `--core.strictHTTPServersTransport=true` (3.7.22 / 3.8.2) the routers using it fail instead. After upgrading, clear every \"fallback on the default TLS configuration\" warning in the Traefik log first; enabling the option while one remains takes those routers down.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | . as $w | .spec.template.spec.containers[] | (.args // [])[] | select(test(\"(?i)core\\\\.stricthttpserverstransport\")) | $w.metadata.namespace + \"/\" + $w.metadata.name + \"  \" + .' # rows printed already set the option; also check Helm values and any static configuration file",
+    "introducedIn": [
+      "3.7.22",
+      "3.8.2"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-post-quantum-key-exchange-warnings",
+    "severity": "LOW",
+    "title": "Traefik warns about every TLS option and servers transport that is not post-quantum only",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "a log-only change that every installation sees, because the default TLS option and the default servers transport are included"
+    },
+    "quote": "Traefik logs a warning for every TLS option, HTTP servers transport, and TCP servers transport with a `tls` section, including the default ones, that does not only allow TLS 1.3 and post-quantum key exchanges. The warning for the TLS options is logged on every configuration update.",
+    "remediation": "No traffic changes. Expect new WARN lines on every configuration reload, also on a default installation; exclude them from log-based alerts that count Traefik warnings. Do not silence them by setting `minVersion: VersionTLS13` with only post-quantum `curvePreferences` unless every client and backend supports both: those that do not are refused.",
+    "verifyCommand": "kubectl get tlsoptions.traefik.io -A -o json 2>/dev/null | jq -r '.items[] | .metadata.namespace + \"/\" + .metadata.name + \"  min=\" + (.spec.minVersion // \"default\") + \" curves=\" + ((.spec.curvePreferences // []) | join(\",\"))' # every option without min=VersionTLS13 and only MLKEM curves logs the warning, and so does the built-in default",
+    "coversNotes": [
+      "Post-Quantum Key Exchange in TLS Options"
+    ],
+    "introducedIn": [
+      "2.11.66",
+      "3.7.22",
+      "3.8.2"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-compress-accept-encoding-quality-strict",
+    "severity": "LOW",
+    "title": "Compress middleware ignores Accept-Encoding entries with a malformed quality value",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the weight is sent by each client in the request's Accept-Encoding header; the Middlewares that compress are named"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Middleware",
+      "target": "types[]",
+      "value": "^compress$"
+    },
+    "quote": "An encoding with any other weight, such as `q=.5`, `q=0.1234` or `q=2`, is now ignored, as if the client did not list it.",
+    "remediation": "Browsers and common HTTP libraries send valid weights and are not affected. A client that sends `q=.5`, more than three decimals or a weight above 1 gets the response uncompressed (or in another encoding it lists) from 3.7.23 / 3.8.3: it still works, with more bandwidth. Fix the header in clients you own.",
+    "verifyCommand": "kubectl get middlewares.traefik.io -A -o json | jq -r '.items[] | select(.spec.compress != null) | .metadata.namespace + \"/\" + .metadata.name' # responses through these Middlewares depend on the client's Accept-Encoding weights being valid",
+    "introducedIn": [
+      "3.7.23",
+      "3.8.3"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-tcp-ipallowlist-rejections-logged-at-debug",
+    "severity": "LOW",
+    "title": "TCP IPAllowList rejections are logged at DEBUG, not ERROR",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "MiddlewareTCP objects are not collected, and whether an alert reads these log lines is not on the cluster"
+    },
+    "quote": "Setups relying on those `ERROR` logs (alerting rules, log-based monitoring) must watch the `DEBUG` level instead.",
+    "remediation": "Connections are still rejected; only the log level changes at 3.8.3. An alert or dashboard that counts these ERROR lines goes quiet, which looks like \"no more rejected connections\". Drop it, or run Traefik at DEBUG level if you need the lines.",
+    "verifyCommand": "kubectl get middlewaretcps.traefik.io -A -o json 2>/dev/null | jq -r '.items[] | select(.spec.ipAllowList != null or .spec.ipWhiteList != null) | .metadata.namespace + \"/\" + .metadata.name' # rejections by the middlewares printed no longer appear at ERROR level from 3.8.3",
+    "introducedIn": [
+      "3.8.3"
+    ]
+  },
+  {
+    "ruleId": "rtz-traefik-3.8-otel-metric-units-changed",
+    "severity": "LOW",
+    "title": "OpenTelemetry: the unit of the config-reload and byte metrics changes, which can rename the reload metric downstream",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "which backend receives the OTLP metrics, and whether it adds the unit to the name, is not on the cluster; the Traefik workloads that export metrics over OTLP are named"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "Deployment|DaemonSet",
+      "target": "containers[].args[]",
+      "value": "(?i)metrics\\.otlp"
+    },
+    "quote": "Backends that add the unit to the metric name, such as the Prometheus exporter of the OpenTelemetry Collector, rename `traefik_config_last_reload_success_milliseconds` to `traefik_config_last_reload_success_seconds`.",
+    "remediation": "Only for metrics exported over OTLP; Traefik's own Prometheus endpoint is unchanged. At 3.8.3 the unit of `traefik_config_last_reload_success` goes from `ms` to `s`. At 3.8.2 the `…_requests_bytes_total` and `…_responses_bytes_total` counters of entry points, routers and services went from unit `1` to `By` (CHANGELOG #14464, not in the migration guide). The reload metric is renamed where the backend adds the unit; the byte counters already carry `bytes` in their name and usually keep it. Update dashboards and alerts on the reload metric in the same change as the upgrade.",
+    "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | . as $w | .spec.template.spec.containers[] | (.args // [])[] | select(test(\"(?i)metrics\\\\.otlp\")) | $w.metadata.namespace + \"/\" + $w.metadata.name + \"  \" + .' # the workloads printed export metrics over OTLP: check the queries on the reload-success and bytes metrics in the backend that receives them",
+    "introducedIn": [
+      "3.8.3"
     ]
   }
 ]

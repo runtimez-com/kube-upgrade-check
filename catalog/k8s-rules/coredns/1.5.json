@@ -102,7 +102,10 @@
   },
   "quote": "we'll remove it in the next release.",
   "remediation": "Drop `-cpu` from the CoreDNS container args and size the container with CPU limits / GOMAXPROCS instead. 1.6.0 removes the flag and exits on it.",
-  "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select((.metadata.name | test(\"coredns\")) or ([.spec.template.spec.containers[].image] | any(test(\"coredns\")))) | select([.spec.template.spec.containers[].args[]?] | any(test(\"^--?cpu\"))) | \"\\(.metadata.namespace)/\\(.metadata.name): \" + ([.spec.template.spec.containers[].image] | join(\" \"))'  # each workload printed still passes -cpu, which CoreDNS 1.6+ rejects at startup; the rule itself reads workloads NAMED *coredns*, the command also lists a CoreDNS image under another name"
+  "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select((.metadata.name | test(\"coredns\")) or ([.spec.template.spec.containers[].image] | any(test(\"coredns\")))) | select([.spec.template.spec.containers[].args[]?] | any(test(\"^--?cpu\"))) | \"\\(.metadata.namespace)/\\(.metadata.name): \" + ([.spec.template.spec.containers[].image] | join(\" \"))'  # each workload printed still passes -cpu, which CoreDNS 1.6+ rejects at startup; the rule itself reads workloads NAMED *coredns*, the command also lists a CoreDNS image under another name",
+  "introducedIn": [
+   "1.5.1"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.5-tls-minimum-version-and-cipher-suites-hardened",
@@ -121,7 +124,10 @@
   },
   "quote": "tls: hardening",
   "remediation": "1.5.2 (coredns/coredns#2938, plugin/tls/tls.go setTLSDefaults) pins the server-side TLS config the `tls` directive builds — that server block's DoT/gRPC listeners — to TLS 1.2–1.3 and nine ECDHE AES-GCM/ChaCha20 suites. Clients that only speak TLS 1.0/1.1 or CBC/RSA-key-exchange suites stop connecting to those listeners. Upstream TLS clients (forward/grpc) are NOT touched by this release (that came in 1.9.1, #5184). Test the real DoT clients before the hop.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*tls\\\\b|^\\\\s*(tls|grpc)://\")) | $n + \": \" + .'  # each printed TLS listener negotiates TLS 1.2+ with the fixed suite list from 1.5.2"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*tls\\\\b|^\\\\s*(tls|grpc)://\")) | $n + \": \" + .'  # each printed TLS listener negotiates TLS 1.2+ with the fixed suite list from 1.5.2",
+  "introducedIn": [
+   "1.5.2"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.5-kubernetes-upstream-removed",
@@ -137,7 +143,10 @@
   },
   "quote": "it's still accepted but is a noop.",
   "remediation": "Delete `upstream` from the kubernetes block: CoreDNS resolves external names through its own server chain now, the option does nothing, and the kubernetes plugin refuses it from 1.7.0. Other blocks (file, auto, etcd) still accept it as a no-op at 1.14.7, so leaving it there is harmless.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*upstream\\\\b\")) | $n + \": \" + .'  # a printed line inside a kubernetes block is rejected by 1.7.0; in any other block it is a harmless no-op"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*upstream\\\\b\")) | $n + \": \" + .'  # a printed line inside a kubernetes block is rejected by 1.7.0; in any other block it is a harmless no-op",
+  "introducedIn": [
+   "1.5.2"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.5-template-regex-without-template-rejected",
@@ -156,6 +165,9 @@
   },
   "quote": "plugin/template: Raise error if regexp and template are not specified together",
   "remediation": "Every template block that sets `match` must also set a response (`answer`, `additional`, `authority` or `rcode`); from 1.5.1 a match-only block is a Corefile error at startup.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*template\\\\b\")) | $n + \": \" + .'  # each printed template block must pair its match with an answer/rcode"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*template\\\\b\")) | $n + \": \" + .'  # each printed template block must pair its match with an answer/rcode",
+  "introducedIn": [
+   "1.5.1"
+  ]
  }
 ]

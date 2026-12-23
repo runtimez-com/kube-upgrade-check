@@ -94,7 +94,7 @@
       "value": "(^|/)(mirrored-library-|library-)?traefik([:@]|$)"
     },
     "quote": "In `v2.11.46`, a new `crossProviderNamespaces` option is available on the Kubernetes CRD, Ingress, and Gateway providers.",
-    "remediation": "Set this deliberately rather than inheriting the default: it governs whether resources under one provider may reference resources under another, and enabling it widens what a namespace owner can reach.",
+    "remediation": "Set this deliberately rather than inheriting the default. Unset, every namespace may reference another provider's resources; setting it RESTRICTS those references to the namespaces listed, and a route in any other namespace that makes one is dropped. An empty list blocks them all only from 2.11.65; before, it is read as unset and restricts nothing.",
     "verifyCommand": "kubectl get deploy,ds -A -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .image | test(\"(^|/)(mirrored-library-|library-)?traefik([:@]|$)\"))) | \"\\(.kind) \\(.metadata.namespace)/\\(.metadata.name) replicas=\\(.spec.replicas // \"per-node\")\", (.spec.template.spec.containers[] | (.args // [])[]), (.spec.template.spec.containers[] | (.env // [])[] | \"env \\(.name)\")' | grep -iE '^(Deployment|DaemonSet) |crossProviderNamespaces' # rows show whether crossProviderNamespaces is set on the providers; nothing printed means the default applies, decide it explicitly; a static configuration file mounted from a ConfigMap is not listed, read it too"
   },
   {

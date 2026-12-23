@@ -689,14 +689,17 @@ func (m matcher) matches(r row) (bool, string) {
 			}
 		}
 	case catalog.DetectSpecPathMatches:
-		segments := strings.Split(d.Target, ".")
-		for _, section := range []map[string]any{r.spec, r.status} {
-			if section == nil {
-				continue
-			}
-			for _, leaf := range leavesAt(section, segments) {
-				if m.pattern.MatchString(leaf) {
-					return true, ""
+		// `a|b`: a value under either path answers (a flag written in args or in command).
+		for _, target := range targets(d.Target) {
+			segments := strings.Split(target, ".")
+			for _, section := range []map[string]any{r.spec, r.status} {
+				if section == nil {
+					continue
+				}
+				for _, leaf := range leavesAt(section, segments) {
+					if m.pattern.MatchString(leaf) {
+						return true, ""
+					}
 				}
 			}
 		}

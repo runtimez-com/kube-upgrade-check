@@ -12,12 +12,13 @@
    "reason": "read from the image TAG of the aws-node DaemonSet's aws-eks-nodeagent container — a digest-pinned image (@sha256:…) or a mirrored tag without the version is not resolved and reads clean"
   },
   "quote": "This release must be run with Network Policy Agent `v1.4.1`. #3739 moves the IPAMD gRPC server from a TCP port to a Unix domain socket, so the Network Policy Agent must be on `v1.4.1` to connect over the socket.",
-  "remediation": "Upgrade with the v1.23 manifest / chart / EKS add-on version, which changes three things together: the aws-eks-nodeagent image to Network Policy Agent v1.4.1+, and the aws-node liveness/readiness probes from `-addr=:50051` to `-addr=unix:///var/run/aws-node/ipamd.sock`, because v1.23 serves ipamd's gRPC only on that socket. Kept old, they fail in two ways. An agent below v1.4.1 started with --enable-network-policy=true dials ipamd on TCP and waits forever before serving its own socket, so pods fail with `add cmd: failed to setup network policy` while NETWORK_POLICY_ENFORCING_MODE is set (an agent below v1.2.6 already broke that way from CNI v1.20.2, which dials the agent at /var/run/aws-node/npa.sock). The old probes hit a TCP port nothing listens on, so aws-node never goes Ready and the liveness probe restarts it. The same release also scrubs pod data from the ipamd introspection endpoint.",
+  "remediation": "Upgrade with the v1.23 manifest / chart / EKS add-on version, which changes three things together: the aws-eks-nodeagent image to Network Policy Agent v1.4.1+, and the aws-node liveness/readiness probes from `-addr=:50051` to `-addr=unix:///var/run/aws-node/ipamd.sock`, because v1.23 serves ipamd's gRPC only on that socket. Kept old, they fail in two ways. An agent below v1.4.1 started with --enable-network-policy=true dials ipamd on TCP and waits forever before serving its own socket, so pods fail with `add cmd: failed to setup network policy` while NETWORK_POLICY_ENFORCING_MODE is set (an agent below v1.2.6 already broke that way from CNI v1.20.2, which dials the agent at /var/run/aws-node/npa.sock). The old probes hit a TCP port nothing listens on, so aws-node never goes Ready and the liveness probe restarts it. On the EKS add-on with customized probes, `--resolve-conflicts PRESERVE` keeps the old ones and the update fails: use OVERWRITE, and move your own settings into `--configuration-values` first. The same release also scrubs pod data from the ipamd introspection endpoint.",
   "verifyCommand": "kubectl -n kube-system get ds aws-node -o json | jq -r '.spec.template.spec.containers[] | \"\\(.name): \\(.image) probe=\\([.livenessProbe | .. | strings | select(test(\"addr=\"))] | join(\" \"))\"'  # on v1.23+ aws-eks-nodeagent must be v1.4.1+ and the aws-node probe must say -addr=unix:///var/run/aws-node/ipamd.sock",
   "coversNotes": [
    "Move gRPC server to Unix socket and scrub introspection data",
    "Serve node IP and instance ID to the Network Policy Agent via gRPC — the agent now sources",
-   "Add Region to NetworkPolicyAgentConfigReply so the agent can resolve its region without"
+   "Add Region to NetworkPolicyAgentConfigReply so the agent can resolve its region without",
+   "If you have Network Policy enabled, Amazon VPC CNI v1.23.0 must be paired with Network"
   ]
  },
  {
@@ -30,19 +31,22 @@
   },
   "quote": "Use the `sagemaker:AttachClusterNodeNetworkInterface` API for HyperPod nodes",
   "remediation": "On SageMaker HyperPod nodes v1.23.2 attaches secondary ENIs with sagemaker:AttachClusterNodeNetworkInterface (cc8fe2a0) instead of ec2:AttachNetworkInterface, and needs sts:GetCallerIdentity to build the call. Add both to the CNI role used by HyperPod node groups before upgrading, or those nodes stop growing ENIs.",
-  "verifyCommand": "kubectl get nodes -o json | jq -r '.items[] | select(.metadata.labels | tostring | test(\"sagemaker\")) | .metadata.name'  # each node printed carries SageMaker labels and is likely a HyperPod node that needs the SageMaker attach permission"
+  "verifyCommand": "kubectl get nodes -o json | jq -r '.items[] | select(.metadata.labels | tostring | test(\"sagemaker\")) | .metadata.name'  # each node printed carries SageMaker labels and is likely a HyperPod node that needs the SageMaker attach permission",
+  "introducedIn": [
+   "1.23.2"
+  ]
  },
  {
-  "ruleId": "rtz-aws-vpc-cni-1.23-network-policy-agent-v1-5-conntrack-reset",
+  "ruleId": "rtz-aws-vpc-cni-1.23-network-policy-agent-v1-6-conntrack-reset",
   "severity": "HIGH",
-  "title": "v1.23.3 ships Network Policy Agent v1.5.0 — its new eBPF events binary resets conntrack, dropping return traffic of in-flight connections on policed pods",
+  "title": "v1.23.4 ships Network Policy Agent v1.6.0: its new eBPF events binary resets conntrack, dropping return traffic of in-flight connections on policed pods",
   "detection": {
    "kind": "SPEC_PATH_MATCHES",
    "objectKind": "DaemonSet",
    "objectName": "^aws-node$",
    "target": "containers[].image",
-   "value": "(^|/)aws-network-policy-agent:v?(0\\.\\d+\\.\\d+|1\\.[0-4]\\.\\d+)([^0-9.]|$)",
-   "reason": "read from the image TAG of the aws-node DaemonSet's aws-eks-nodeagent container: an agent below v1.5.0 crosses the events-binary change on this upgrade — a digest-pinned image (@sha256:…) or a mirrored tag without the version is not resolved and reads clean"
+   "value": "(^|/)aws-network-policy-agent:v?(0\\.\\d+\\.\\d+|1\\.[0-5]\\.\\d+)([^0-9.]|$)",
+   "reason": "read from the image TAG of the aws-node DaemonSet's aws-eks-nodeagent container: an agent below v1.6.0 crosses the events-binary change on this upgrade — a digest-pinned image (@sha256:…) or a mirrored tag without the version is not resolved and reads clean"
   },
   "gate": {
    "kind": "SPEC_PATH_MATCHES",
@@ -52,30 +56,67 @@
    "value": "^--enable-network-policy(=(?i:true|t|1))?$",
    "reason": "only nodes enforcing NetworkPolicy run the agent's policy eBPF programs (VpcCniDocs.enableNetworkPolicy reads the same arg; default false; pflag also accepts t / 1)"
   },
-  "quote": "Bump the Network Policy Agent to `v1.5.0` ([#3954](https://github.com/aws/amazon-vpc-cni-k8s/pull/3954), [#3966](https://github.com/aws/amazon-vpc-cni-k8s/pull/3966), @Issacwww)",
-  "remediation": "The v1.23.3 manifest and chart (and the EKS add-on builds that follow them) move aws-eks-nodeagent from Network Policy Agent v1.4.3 to v1.5.0, and the agent's own v1.5.0 release notes warn: \"This release changes the Network Policy Agent `events` eBPF binary. When the agent starts with a changed `events` binary, it reinstalls the node's global eBPF maps, including the conntrack map, with default (empty) state. Connection-tracking entries for connections opened before the upgrade are lost. Return traffic for those in-flight connections can be dropped on pods with network policies applied, unless policy explicitly allows that return traffic. New connections are not affected.\" It applies to any upgrade path that crosses v1.5.0, skipped versions included, and it hits pods selected by a NetworkPolicy or a ClusterNetworkPolicy. Upgrade in a maintenance window or roll nodes gradually (v1.23.3's chart adds an optional `minReadySeconds` to slow the aws-node rollout), and make sure long-lived clients (databases, gRPC streams, message brokers) reconnect on a dropped connection. Do not pin the agent back below v1.5.0 to avoid it: v1.23.3 renames multi-NIC secondary-interface host veths and NPA v1.5.0 is the release that reads the new names.",
-  "verifyCommand": "kubectl -n kube-system get ds aws-node -o json | jq -r '.spec.template.spec.containers[] | select(.name == \"aws-eks-nodeagent\") | .image + \"  \" + ((.args // []) | map(select(startswith(\"--enable-network-policy\"))) | join(\" \"))'; kubectl get networkpolicy -A --no-headers 2>/dev/null | wc -l; kubectl get clusternetworkpolicies.networking.k8s.aws --no-headers 2>/dev/null | wc -l # an agent below v1.5.0 with --enable-network-policy=true and (Cluster)NetworkPolicies present drops in-flight return traffic at the upgrade",
+  "quote": "When the agent starts with a changed `events` binary, it reinstalls the node's global eBPF maps, including the conntrack map, with default (empty) state.",
+  "remediation": "The v1.23.4 manifest and chart (and the EKS add-on builds that follow them) run aws-eks-nodeagent at Network Policy Agent v1.6.0. Its release notes warn that connection-tracking entries for connections opened before the upgrade are lost, and that return traffic for those in-flight connections can be dropped on pods with network policies applied, unless policy explicitly allows that return traffic. New connections are not affected. It happens from any agent below v1.6.0, and one update resets a node once, however many agent versions it skips. Agents v1.3.7, v1.4.3 and v1.5.0 changed the same binary, so an upgrade in steps can reset it at each step: from v1.21 or older, the stop at v1.22.3 or v1.22.4 does it too. Plan a window for every step. It hits pods selected by a NetworkPolicy or a ClusterNetworkPolicy. Upgrade in a maintenance window or roll nodes gradually (the chart's `minReadySeconds` slows the aws-node rollout), and make sure long-lived clients (databases, gRPC streams, message brokers) reconnect on a dropped connection. Do not pin an older agent to avoid it: from v1.23.3 the CNI renames multi-NIC secondary-interface host veths, and only agent v1.5.0 and later reads the new names. If your own aws-node manifest passes --enable-policy-event-logs and its value as two arguments, join them with = first: agent v1.6.0 refuses the two-argument form and does not start, with policies on or off.",
+  "verifyCommand": "kubectl -n kube-system get ds aws-node -o json | jq -r '.spec.template.spec.containers[] | select(.name == \"aws-eks-nodeagent\") | .image + \"  \" + ((.args // []) | map(select(startswith(\"--enable-network-policy\"))) | join(\" \"))'; kubectl get networkpolicy -A --no-headers 2>/dev/null | wc -l; kubectl get clusternetworkpolicies.networking.k8s.aws --no-headers 2>/dev/null | wc -l # an agent below v1.6.0 with --enable-network-policy=true and (Cluster)NetworkPolicies present drops in-flight return traffic at the upgrade",
+  "coversNotes": [
+   "Bump the Network Policy Agent to v1.6.0"
+  ],
   "introducedIn": [
-   "1.23.3"
+   "1.23.4"
   ]
  },
  {
-  "ruleId": "rtz-aws-vpc-cni-1.23-statefulset-pod-veth-collision",
-  "severity": "HIGH",
-  "title": "v1.23.3 known issue: a recreated pod that reuses its name (StatefulSet) can fail sandbox setup — transiently, or stuck while a stale host veth survives",
+  "ruleId": "rtz-aws-vpc-cni-1.23-network-policy-overlapping-ip-block-except",
+  "severity": "LOW",
+  "title": "Network policies with overlapping IP blocks: agent v1.6.0 (v1.23.4) applies each except to its own rule only",
   "detection": {
    "kind": "NOT_DETECTABLE",
-   "reason": "whether a node still holds the old pod's host veth depends on node churn and kernel garbage collection at the moment the pod is recreated, which no inventory carries; the StatefulSets — whose pods always reuse their names — are named as candidates"
+   "reason": "whether the IP blocks that select the same pods overlap, and which traffic uses the overlap, cannot be settled from the inventory; the policies that use except are named"
+  },
+  "gate": {
+   "kind": "SPEC_PATH_MATCHES",
+   "objectKind": "DaemonSet",
+   "objectName": "^aws-node$",
+   "target": "containers[].args[]",
+   "value": "^--enable-network-policy(=(?i:true|t|1))?$",
+   "reason": "only nodes enforcing NetworkPolicy read ipBlock rules (default false; pflag also accepts t / 1)"
   },
   "scope": {
-   "kind": "KIND_PRESENT",
-   "objectKind": "StatefulSet"
+   "kind": "SPEC_PATH_MATCHES",
+   "objectKind": "NetworkPolicy",
+   "target": "ingress[].from[].ipBlock.except[]|egress[].to[].ipBlock.except[]",
+   "value": ".+"
   },
-  "quote": "Validate host-veth ownership before reclaiming the name in routed-eni ([#3924](https://github.com/aws/amazon-vpc-cni-k8s/pull/3924), @haouc)",
-  "remediation": "The v1.23.3 GitHub release carries a vendor warning: \"We are investigating an issue with StatefulSet pods in this version of the VPC CNI\" (aws/amazon-vpc-cni-k8s#3990, open on 2026-11-28; fix PR #3991 merged 2026-11-21 for milestone v1.23.4, in no release yet). The host veth name is a hash of the pod's namespace and name, so a pod recreated under the same name — every StatefulSet pod, and a standalone pod deleted and created again, Security Groups for Pods included — can meet a host veth left by its predecessor, and #3924's new ownership check refuses any veth without the ownership alias v1.23.3 stamps: `FailedCreatePodSandBox … hostVeth … refusing to delete it`. Only veths that predate the upgrade lack the alias, so exposure drains as pods and nodes turn over. Two outcomes: on a high-churn node the kernel reaps the old netns within one or two kubelet retries; while a leaked netns keeps the old veth alive, the same name is computed on every retry and the pod NEVER starts (PR #3991: stock v1.23.3-eksbuild.1 left it in ContainerCreating, v1.23.2-eksbuild.12 recovered it). Recovery: delete the stale host veth on that node (`ip link del <eni…>` named in the event), drain or replace the node, or roll the add-on back to v1.23.2 (safe: the older code ignores the alias). Clusters whose StatefulSets cannot absorb this can stay on v1.23.2 until v1.23.4.",
-  "verifyCommand": "kubectl get statefulsets -A --no-headers 2>/dev/null | wc -l; kubectl get events -A --field-selector reason=FailedCreatePodSandBox -o json | jq -r '.items[] | select(.message | test(\"hostVeth .*refusing to delete it\")) | .involvedObject.namespace + \"/\" + .involvedObject.name + \"  \" + .lastTimestamp' # after the upgrade: pods printed hit the v1.23.3 veth collision (aws/amazon-vpc-cni-k8s#3990)",
+  "quote": "fix: scope ipBlock except lists to the rule that declared them",
+  "remediation": "Only where policies for the same pods and direction have overlapping IP blocks and one of them uses except. Agents below v1.6.0 mixed such rules up: one rule's except could block an address for the other rules too, and a rule's port could reach an address that the rule excepts. From v1.6.0 each except counts for its own rule only. After the upgrade, traffic that your policies allow can start to pass, and a connection that only worked because of the old mistake can stop. For each except range in the policies printed below, check that every port you need there is allowed by a rule that covers the address and does not except it. Add that rule before upgrading.",
+  "verifyCommand": "kubectl get networkpolicy -A -o json | jq -r '.items[] | select([(.spec.ingress[]?.from[]?, .spec.egress[]?.to[]?) | .ipBlock.except // empty] | length != 0) | .metadata.namespace + \"/\" + .metadata.name'  # each policy printed uses except; no output = nothing changes",
   "introducedIn": [
-   "1.23.3"
+   "1.23.4"
+  ]
+ },
+ {
+  "ruleId": "rtz-aws-vpc-cni-1.23-custom-conflist-needs-network-policy-mode",
+  "severity": "LOW",
+  "title": "A custom CNI config file needs the new networkPolicyMode entry (v1.23.4), or policy state of some deleted pods stays on the node",
+  "detection": {
+   "kind": "NOT_DETECTABLE",
+   "reason": "the content of a custom 10-aws.conflist is not collected"
+  },
+  "scope": {
+   "kind": "SPEC_PATH_MATCHES",
+   "objectKind": "DaemonSet",
+   "target": "containers[].image",
+   "value": "(^|/)amazon-k8s-cni([:@]|$)"
+  },
+  "quote": "A custom conflist, such as one set with the Helm chart's `cniConfig.fileContents`, must include `\"networkPolicyMode\": \"__NETWORKPOLICYMODE__\"` in the `aws-cni` plugin entry.",
+  "remediation": "Only if you replace the CNI config file (Helm cniConfig.enabled=true, or a 10-aws.conflist in your own image) and enforce network policies. Add `\"networkPolicyMode\": \"__NETWORKPOLICYMODE__\"` to the aws-cni plugin entry. Without it pods still get their network, but when a pod is deleted through a fallback path (a pod using security groups, or ipamd not answering) its network policy state is not cleaned up, as before v1.23.4.",
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.binaryData[\"10-aws.conflist\"] != null) | .metadata.name + \": \" + (if (.binaryData[\"10-aws.conflist\"] | @base64d | test(\"networkPolicyMode\")) then \"has networkPolicyMode\" else \"MISSING networkPolicyMode\" end)'  # no output = the Helm chart's custom config file is not in use",
+  "coversNotes": [
+   "Delete pod network policy state on every CNI DEL teardown path"
+  ],
+  "introducedIn": [
+   "1.23.4"
   ]
  }
 ]

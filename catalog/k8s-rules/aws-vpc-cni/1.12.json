@@ -13,7 +13,10 @@
   },
   "quote": "`AWS_VPC_K8S_CNI_CONFIGURE_RPFILTER` has been deprecated, so setting this environment variable results in a no-op.",
   "remediation": "Remove AWS_VPC_K8S_CNI_CONFIGURE_RPFILTER from the aws-node DaemonSet. From v1.12.1 the init container always configures the primary interface's rp_filter, so `false` no longer hands that job to you — anything that relied on ipamd leaving rp_filter alone must be checked.",
-  "verifyCommand": "kubectl -n kube-system get ds aws-node -o json | jq -r '.spec.template.spec.containers[] | .env[]? | select(.name == \"AWS_VPC_K8S_CNI_CONFIGURE_RPFILTER\") | \"\\(.name)=\\(.value)\"'  # a printed line is a setting v1.12.1+ ignores"
+  "verifyCommand": "kubectl -n kube-system get ds aws-node -o json | jq -r '.spec.template.spec.containers[] | .env[]? | select(.name == \"AWS_VPC_K8S_CNI_CONFIGURE_RPFILTER\") | \"\\(.name)=\\(.value)\"'  # a printed line is a setting v1.12.1+ ignores",
+  "introducedIn": [
+   "1.12.1"
+  ]
  },
  {
   "ruleId": "rtz-aws-vpc-cni-1.12-nftables-distributions-need-1-12-1",
@@ -43,6 +46,9 @@
   },
   "quote": "If you created pods with VPC CNI version >= 1.12.1, then downgraded to a version < 1.12.1 and pod deletion is failing",
   "remediation": "Plan the rollback of this upgrade as 'roll back to v1.12.1 or newer'. If a downgrade below v1.12.1 is unavoidable, recycle the nodes so no pod created by the newer CNI is deleted by the older one.",
-  "verifyCommand": null
+  "verifyCommand": null,
+  "introducedIn": [
+   "1.12.1"
+  ]
  }
 ]

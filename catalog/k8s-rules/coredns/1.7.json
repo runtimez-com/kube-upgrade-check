@@ -67,7 +67,10 @@
   },
   "quote": "plugin/cache: cache: default to DNSSEC",
   "remediation": "Upstreams now receive DO-set queries from the cache; upstream resolvers that mishandle DNSSEC (or middleboxes that drop larger responses) surface as SERVFAILs after 1.7.1. Verify upstream behaviour with `dig +dnssec` before the hop.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*cache\\\\b\")) | $n + \": \" + .'  # each printed cache block queries upstream with DO set after 1.7.1"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*cache\\\\b\")) | $n + \": \" + .'  # each printed cache block queries upstream with DO set after 1.7.1",
+  "introducedIn": [
+   "1.7.1"
+  ]
  },
  {
   "ruleId": "rtz-coredns-1.7-trace-debug-mode-only-with-debug-plugin",
@@ -86,6 +89,9 @@
   },
   "quote": "plugin/trace: Only with *debug* active enable debug mode for tracing - removes extra logging",
   "remediation": "Trace spans lose their debug detail unless the `debug` directive is also present; add it if you relied on that output.",
-  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*(trace|debug)\\\\b\")) | $n + \": \" + .'  # trace without a debug line prints less after 1.7.1"
+  "verifyCommand": "kubectl -n kube-system get cm -o json | jq -r '.items[] | select(.metadata.name | test(\"coredns\")) | .metadata.name as $n | (.data // {})[] | split(\"\\n\")[] | select(test(\"^\\\\s*(trace|debug)\\\\b\")) | $n + \": \" + .'  # trace without a debug line prints less after 1.7.1",
+  "introducedIn": [
+   "1.7.1"
+  ]
  }
 ]
