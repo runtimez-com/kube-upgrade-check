@@ -278,5 +278,5 @@ ccd13b90e22fadaba341a5ad959cb31ade4f403087c80e1ba4970739858f42e4  k8s-rules/trae
 798292459bda610e7cfcc8cf72ec025606486b602773251ca5f9ebc8594ea7d2  k8s-rules/traefik/3.5.json
 07cd16990f4d6c84489594880e3d2ef67b166ccc661d3bda7c7b57b33c6c12da  k8s-rules/traefik/3.6.json
 6981f9667f9e6bddc1590b92f6e5b221dc786fdaa9d6616c9f25f561c6d0c318  k8s-rules/traefik/3.7.json
-495e961bf5475a2cacb2830a2da7ebd4ca95898db4535fa41e2bd7f5167f3805  k8s-rules/traefik/3.8.json
+05c7cbf33e20d04a26e9f7515d4b52fb29e540cbc8b3b8e8799edbef5ba35bcd  k8s-rules/traefik/3.8.json
 9c7cfc57cd6b54e3f2dca4078ecdc8e5007d4081b9144a4eb49f36fe7a82c39f  k8s-rules/traefik/_excluded.json
