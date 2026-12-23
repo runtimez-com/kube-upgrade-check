@@ -218,5 +218,70 @@
     "version": "3.8",
     "note": "Wildcard Host Matching",
     "reason": "additive: `**.` is a new prefix and \"The default priority of the existing rules is unchanged\", so no existing route changes; `Host(`*.x`)` keeps matching direct subdomains only. The ACME refusal applies only to routers newly written with `**.`."
+  },
+  {
+    "version": "2.11",
+    "note": "File Provider: Unreadable CA Files",
+    "reason": "covered by `rtz-traefik-3.8-file-provider-unreadable-ca-fails-closed`, whose introducedIn [\"2.11.65\", \"3.7.21\", \"3.8.1\"] carries this line's patch — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "2.11",
+    "note": "Post-Quantum Key Exchange in TLS Options",
+    "reason": "log-only, and superseded one patch later: `rtz-traefik-3.8-post-quantum-key-exchange-warnings` ([\"2.11.66\", \"3.7.22\", \"3.8.2\"]) covers the broader warning of the next release, which every TLS option and servers transport logs. The new `curvePreferences` values are additive."
+  },
+  {
+    "version": "2.11",
+    "note": "Servers Transport: TLS Options",
+    "reason": "covered by `rtz-traefik-3.8-crds-must-be-updated-for-servers-transport-tls`, whose introducedIn [\"2.11.66\", \"3.7.22\", \"3.8.2\"] carries this line's patch — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "2.11",
+    "note": "Post-Quantum Warning",
+    "reason": "covered by `rtz-traefik-3.8-post-quantum-key-exchange-warnings`, whose introducedIn [\"2.11.66\", \"3.7.22\", \"3.8.2\"] carries this line's patch — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "3.7",
+    "note": "Kubernetes Gateway API: Backend TLS Options",
+    "reason": "covered by `rtz-traefik-3.8-backendtlspolicy-options-validated`, whose introducedIn [\"3.7.23\", \"3.8.3\"] carries this line's patch — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "3.7",
+    "note": "Compress Middleware: Quality Values",
+    "reason": "covered by `rtz-traefik-3.8-compress-accept-encoding-quality-strict`, whose introducedIn [\"3.7.23\", \"3.8.3\"] carries this line's patch — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "3.7",
+    "note": "Ingress-NGINX Provider: Forward Auth Headers",
+    "reason": "covered by `rtz-traefik-3.8-ingress-nginx-forward-auth-headers-derived`, whose introducedIn [\"3.7.23\", \"3.8.3\"] carries this line's patch — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "3.7",
+    "note": "Servers Transport: TLS Options",
+    "reason": "covered by `rtz-traefik-3.8-serverstransport-tls-fields-take-effect`, whose introducedIn [\"3.7.22\", \"3.8.2\"] carries this line's patch — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "3.7",
+    "note": "Strict HTTP Servers Transport",
+    "reason": "covered by `rtz-traefik-3.8-strict-http-servers-transport-available`, whose introducedIn [\"3.7.22\", \"3.8.2\"] carries this line's patch — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "3.7",
+    "note": "Post-Quantum Warning",
+    "reason": "covered by `rtz-traefik-3.8-post-quantum-key-exchange-warnings`, whose introducedIn [\"2.11.66\", \"3.7.22\", \"3.8.2\"] carries this line's patch — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "3.7",
+    "note": "WASM Plugin Mounts",
+    "reason": "covered by `rtz-traefik-3.8-wasm-plugin-mounts-confine-symlinks`, whose introducedIn [\"3.7.21\", \"3.8.1\"] carries this line's patch — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "3.7",
+    "note": "File Provider: Unreadable CA Files",
+    "reason": "covered by `rtz-traefik-3.8-file-provider-unreadable-ca-fails-closed`, whose introducedIn [\"2.11.65\", \"3.7.21\", \"3.8.1\"] carries this line's patch — one rule per change, so a hop from any line selects it once."
+  },
+  {
+    "version": "3.7",
+    "note": "Post-Quantum Key Exchange in TLS Options",
+    "reason": "log-only, and superseded one patch later: `rtz-traefik-3.8-post-quantum-key-exchange-warnings` ([\"2.11.66\", \"3.7.22\", \"3.8.2\"]) covers the broader warning of the next release, which every TLS option and servers transport logs. The new `curvePreferences` values are additive."
   }
 ]
