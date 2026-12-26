@@ -512,6 +512,43 @@
     "verifyCommand": "kubectl get configmap -A -o json | jq -r '.items[] | select(.metadata.name == \"cilium-config\") | .metadata.namespace as $ns | .data | to_entries[] | select(.key | test(\"^(l2-pod-announcements-interface)$\")) | \"\\($ns)/cilium-config \\(.key)=\\(.value)\"'  # each row is an option still set in cilium-config"
   },
   {
+    "ruleId": "rtz-cilium-1.19-wireguard-ingress-strict-mode-needs-identity-mark",
+    "severity": "MEDIUM",
+    "title": "Ingress strict encryption with `enable-identity-mark: false`: 1.19.12 refuses to start, 1.20.0-1.20.6 silently do not enforce it",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the option's VALUE is not collected (cilium-config ships key names only); the pair that matters is enable-encryption-strict-mode-ingress=true with enable-identity-mark=false"
+    },
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "ConfigMap",
+      "objectName": "^cilium-config$",
+      "target": "keys[]",
+      "value": "^(enable-encryption-strict-mode-ingress)$"
+    },
+    "quote": "Fix a bug that could cause the WireGuard ingress strict mode feature to become inefficient when the `--enable-identity-mark` flag is explicitly unset.",
+    "remediation": "Affected only if the command prints both `enable-encryption-strict-mode-ingress=true` and `enable-identity-mark=false`. 1.19.12 exits at start-up with \"Encryption strict mode requires --enable-identity-mark\": the operator and the first agents to roll crash-loop and the rollout stalls. Before 1.19.12, and on 1.20.0-1.20.6, Cilium starts but skips the ingress check, so unencrypted tunnel traffic is NOT dropped. Before upgrading, either remove the `enable-identity-mark` override (Helm `enableIdentityMark`, default true) or turn `encryption.strictMode.ingress.enabled` off. Removing the override starts dropping unencrypted tunnel traffic, so first confirm every node, and every Cluster Mesh peer, already encrypts.",
+    "verifyCommand": "kubectl get configmap -A -o json | jq -r '.items[] | select(.metadata.name == \"cilium-config\") | .data | to_entries[] | select(.key | test(\"^(enable-encryption-strict-mode-ingress|enable-identity-mark)$\")) | \"\\(.key)=\\(.value)\"'  # ingress=true together with identity-mark=false is affected; no identity-mark row means the default, true",
+    "introducedIn": [
+      "1.19.12"
+    ]
+  },
+  {
+    "ruleId": "rtz-cilium-1.19-httproute-retries-take-effect",
+    "severity": "LOW",
+    "title": "HTTPRoute `retry` rules start working — requests, including non-idempotent ones, are now retried (from 1.19.12)",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "whether a route sets `spec.rules[].retry` is not collected — run the command"
+    },
+    "quote": "gateway-api: Fix HTTPRoute retry rules so that configured status-code and connection-error retries are actually applied.",
+    "remediation": "Until 1.19.11 Cilium accepted `retry` on an HTTPRoute rule and never retried. From 1.19.12 (and on every 1.20 release) the listed status codes, connection failures, resets and refused streams are retried, for ALL methods including POST. For each route the command lists, confirm its backends tolerate a repeated request and the extra load while they are failing, or remove `retry` before upgrading.",
+    "verifyCommand": "kubectl get httproutes.gateway.networking.k8s.io -A -o json 2>/dev/null | jq -r '.items[] | select(any(.spec.rules[]?; .retry != null)) | \"HTTPRoute \\(.metadata.namespace)/\\(.metadata.name)\"'  # each row starts retrying; only routes attached to a Cilium Gateway or to a Service (GAMMA) are affected",
+    "introducedIn": [
+      "1.19.12"
+    ]
+  },
+  {
     "ruleId": "rtz-cilium-1.19-metrics-changed-in-1-19",
     "severity": "LOW",
     "title": "Cilium 1.19 renames, relabels or removes Prometheus metrics — dashboards and alerts that query them go blank",
