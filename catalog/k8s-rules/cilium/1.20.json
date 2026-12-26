@@ -11,7 +11,7 @@
       "reason": "read from the agent's Cilium projection (feature names, never the policy's values); needs Cilium collection switched on in Integrations"
     },
     "quote": "gs_mutual_authentication support is now deprecated and will be removed in a future version.",
-    "remediation": "Policies the command lists use `authentication.mode: required`; plan the move to ztunnel-based encryption.",
+    "remediation": "Policies the command lists use `authentication.mode: required`; Cilium 1.21 removes the feature (the 1.20 documentation says so since v1.20.6), so plan the replacement before that upgrade. Ztunnel encryption is still Beta in 1.20: its built-in CA is not for production and it does not work with Cluster Mesh. Where that rules it out, use WireGuard or IPsec (they encrypt between nodes but do not authenticate per policy), or stay on 1.20.",
     "verifyCommand": "kubectl get ciliumnetworkpolicies.cilium.io,ciliumclusterwidenetworkpolicies.cilium.io -A -o json 2>/dev/null | jq -r '.items[] | . as $p | [(.spec // empty), (.specs[]?)] | map(((.ingress // []) + (.egress // []) + (.ingressDeny // []) + (.egressDeny // []))[]) | select(any(.[]; .authentication.mode? == \"required\")) | $p | \"\\(.kind) \\(.metadata.namespace // \"-\")/\\(.metadata.name)\"'  # each row relies on mutual authentication",
     "deprecationOnly": true
   },
@@ -501,6 +501,69 @@
       "Removed CRD Fields: `spec.eni.pre-allocate`: Use `spec.ipam.pre-allocate` instead. Deprecated since",
       "Removed CRD Fields: `spec.eni.max-above-watermark`: Use `spec.ipam.max-above-watermark` instead. Deprecated",
       "Removed CRD Fields: `status.azure.interfaces[].GatewayIP`: Use `status.azure.interfaces[].gateway` instead."
+    ]
+  },
+  {
+    "ruleId": "rtz-cilium-1.20-policy-invalid-port-range-rejected",
+    "severity": "HIGH",
+    "title": "A policy with `endPort` on a named port, or `endPort` below `port`, is no longer enforced at all (from 1.18.18 / 1.19.12 / 1.20.6)",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the agent's Cilium projection names policy features but not port ranges — run the command"
+    },
+    "quote": "Validate port ranges on policy ingestion and at Envoy network policy generation to avoid Envoy NACKs.",
+    "remediation": "Earlier patches accepted these policies and the documentation said `endPort` was ignored on a named port. From this release the whole policy is refused. The API server keeps the object and Cilium enforces NONE of its rules: a workload no other policy selects becomes open (denied instead when `enable-policy` is `always`), and one that relied on this policy's allow rules is cut off. The agent logs \"Unable to add CiliumNetworkPolicy\" and the policy shows VALID=False. Before upgrading, fix every policy the command lists: drop `endPort` from a named port, or make `endPort` equal to or above `port`.",
+    "verifyCommand": "kubectl get ciliumnetworkpolicies.cilium.io,ciliumclusterwidenetworkpolicies.cilium.io -A -o json 2>/dev/null | jq -r '.items[] | . as $p | [(.spec // empty), (.specs[]?)] | map(((.ingress // []) + (.egress // []) + (.ingressDeny // []) + (.egressDeny // []))[]) | select(any(.[]; any(.toPorts[]?.ports[]?; (.endPort // 0) != 0 and (.port // \"\") != \"\" and (if (.port | tostring | test(\"^[0-9]+$\")) then ((.port | tonumber) as $n | $n != .endPort and ([$n, .endPort] | max) == $n) else true end)))) | $p | \"\\(.kind) \\(.metadata.namespace // \"-\")/\\(.metadata.name)\"'  # each row is refused as a whole after the upgrade",
+    "introducedIn": [
+      "1.18.18",
+      "1.19.12",
+      "1.20.6"
+    ]
+  },
+  {
+    "ruleId": "rtz-cilium-1.20-policy-quoted-icmp-type-rejected",
+    "severity": "HIGH",
+    "title": "A policy with a quoted ICMP type number (`type: \"8\"`) or a type above 255 is no longer enforced at all (from 1.20.6)",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "the agent's Cilium projection names policy features but not ICMP types — run the command"
+    },
+    "quote": "Fixes an issue where invalid ICMP rules can cause JSON issues.",
+    "remediation": "The CRD schema still accepts a number in quotes, and earlier patches read it as that ICMP type; 1.20.6 looks a quoted value up as a type NAME and refuses the policy (\"ICMP type name 8 not valid for family IPv4\"). The API server keeps the object and Cilium enforces NONE of its rules: a workload no other policy selects becomes open (denied instead when `enable-policy` is `always`), and one that relied on this policy's allow rules is cut off. The agent logs \"Unable to add CiliumNetworkPolicy\" and the policy shows VALID=False. Before upgrading, fix every policy the command lists: write the type as an integer (`type: 8`) between 0 and 255, or use its name (`type: EchoRequest`).",
+    "verifyCommand": "kubectl get ciliumnetworkpolicies.cilium.io,ciliumclusterwidenetworkpolicies.cilium.io -A -o json 2>/dev/null | jq -r '.items[] | . as $p | [(.spec // empty), (.specs[]?)] | map(((.ingress // []) + (.egress // []) + (.ingressDeny // []) + (.egressDeny // []))[]) | select(any(.[]; any(.icmps[]?.fields[]?.type; ((type == \"string\") and test(\"^[0-9]+$\")) or ((type == \"number\") and (([., 256] | max) == . or ([., -1] | min) == .))))) | $p | \"\\(.kind) \\(.metadata.namespace // \"-\")/\\(.metadata.name)\"'  # each row is refused as a whole after the upgrade",
+    "introducedIn": [
+      "1.20.6"
+    ]
+  },
+  {
+    "ruleId": "rtz-cilium-1.20-gateway-route-kind-enforced-per-listener",
+    "severity": "MEDIUM",
+    "title": "Gateway API: a listener stops serving routes of a kind it does not allow (from 1.19.12 / 1.20.6)",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "it takes a join of each Gateway listener's protocol and allowed kinds with the routes attached to it and their status — run the command"
+    },
+    "quote": "Fixes an issue with route attachment validation where a route is deemed invalid because it's kind is not allowed by the parent but is still programmed.",
+    "remediation": "A route accepted by one listener of a Gateway was also served on its other listeners, even where `allowedRoutes.kinds` leaves the route's kind out; after this release requests to those listeners find no route. Up to 1.19.11 an HTTPRoute or GRPCRoute was also served on a `protocol: TLS` listener that terminates TLS, and that stops too. Check each row the command prints: if the route is meant to be served there, add its kind to `allowedRoutes.kinds` (HTTP and HTTPS listeners), or change a TLS listener to `protocol: HTTPS` — adding the kind to a TLS listener does nothing. The command does not read ListenerSets.",
+    "verifyCommand": "kubectl get gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,grpcroutes.gateway.networking.k8s.io -A -o json 2>/dev/null | jq -r 'def allows($l; $k): [$l.allowedRoutes.kinds[]?.kind] | . == [] or index($k) != null; def on($p; $l): ($p.sectionName // $l.name) == $l.name and ($p.port // $l.port) == $l.port; def host($h; $l): $h == $l or (($l | startswith(\"*.\")) and ($h | endswith($l[1:]))) or (($h | startswith(\"*.\")) and ($l | endswith($h[1:]))); .items as $i | $i[] | select(.kind != \"Gateway\") as $r | $r.spec.parentRefs[]? | select((.kind // \"Gateway\") == \"Gateway\") as $p | $i[] | select(.kind == \"Gateway\" and .metadata.name == $p.name and .metadata.namespace == ($p.namespace // $r.metadata.namespace)) as $g | select(any($r.status.parents[]?; .controllerName == \"io.cilium/gateway-controller\" and .parentRef.name == $p.name and any(.conditions[]?; .type == \"Accepted\" and .status == \"True\"))) | $g.spec.listeners[] as $l | select(on($p; $l)) | select(($l.allowedRoutes.namespaces.from // \"Same\") != \"Same\" or $r.metadata.namespace == $g.metadata.namespace) | select($l.hostname == null or ($r.spec.hostnames // []) == [] or any($r.spec.hostnames[]; host(.; $l.hostname))) | select(any($g.status.listeners[]?; .name == $l.name and any(.conditions[]?; .type == \"Accepted\" and .status == \"False\")) | not) | select(if $l.protocol == \"TLS\" then ($l.tls.mode // \"Terminate\") == \"Terminate\" elif $l.protocol == \"HTTPS\" then allows($l; $r.kind) | not elif $l.protocol == \"HTTP\" then (allows($l; $r.kind) or any($g.spec.listeners[]; .protocol == \"HTTP\" and .hostname == $l.hostname and allows(.; $r.kind) and on($p; .))) | not else false end) | \"\\($r.kind) \\($r.metadata.namespace)/\\($r.metadata.name) on Gateway \\($g.metadata.namespace)/\\($g.metadata.name) listener \\($l.name) (\\($l.protocol))\"'  # each row is a route to check on that listener; run it BEFORE upgrading",
+    "introducedIn": [
+      "1.19.12",
+      "1.20.6"
+    ]
+  },
+  {
+    "ruleId": "rtz-cilium-1.20-pod-label-init-default-deny-ends",
+    "severity": "MEDIUM",
+    "title": "Pods with a label whose key is `init` lose the default deny they were given by mistake (from 1.20.6)",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "pod labels are not matched by upgrade rules — run the command"
+    },
+    "quote": "Fixes some label lookups that were missing the \"reserved\" source.",
+    "remediation": "Until 1.20.5 Cilium took any pod label with the key `init` for its own `reserved:init` label and denied all ingress and egress no policy allowed. From 1.20.6 such a pod is treated like any other: a direction that no policy selects becomes open (unless `enable-policy` is `always`). For each pod the command lists, add a policy that denies what must stay denied before upgrading.",
+    "verifyCommand": "kubectl get pods -A -l init -o json | jq -r '.items[] | \"Pod \\(.metadata.namespace)/\\(.metadata.name)\"'  # each row is a pod to check for a policy in both directions",
+    "introducedIn": [
+      "1.20.6"
     ]
   },
   {
