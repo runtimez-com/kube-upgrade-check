@@ -1103,5 +1103,20 @@
   "version": "1.69",
   "note": "Add support for creating and failing over EBS Multi-AZ Volumes via the configurationType",
   "reason": "additive: a new option/feature/metric/StorageClass parameter that nothing breaks by not using (opt-in configurationType: multi-az-1; it needs ec2:GetAwsNetworkPerformanceData and ec2:FailoverVolumes, which docs/install.md@v1.69.0 says the AWS managed policies do not grant yet — reported at PR time by wrs-addon-aws-ebs-csi-driver-storageclass-multi-az-iam)"
+ },
+ {
+  "version": "1.70",
+  "note": "Fix Windows volume operations failing on nodes running csi-proxy v1.3.0 or later.",
+  "reason": "Windows-node behaviour fix/feature; nothing to change (Windows-only, #3138: the mounter now treats a missing path or \"not a mounted folder\" from csi-proxy v1.3.0+ as no device; upgrading fixes those nodes, nothing to change)"
+ },
+ {
+  "version": "1.70",
+  "note": "Poll attachment state more frequently during slow attach and detach operations so the",
+  "reason": "internal code, build or dependency change with no manifest, flag or API surface (cloud.go attachmentBackoff: factor 1.8 x 13 steps -> 1.07 x 70 steps; the total wait stays about 25 minutes, only the DescribeVolumes polling is denser)"
+ },
+ {
+  "version": "1.70",
+  "note": "Scope down container permissions and reduce attack surface.",
+  "reason": "Helm chart / Kustomize default change; an install that sets its own values keeps them — a tightening of the driver's own pods (#3130): capabilities drop ALL, seccomp RuntimeDefault and read-only socket mounts on the sidecars, an eks.amazonaws.com/skip-containers annotation so the Pod Identity webhook leaves them without AWS credentials, and the unused probe-dir volume removed. None of the shipped sidecars needs what was taken away; the removed Helm value node.probeDirVolume is named in the volume-modifier-sidecar-needs-acknowledgement rule's remediation"
  }
 ]
