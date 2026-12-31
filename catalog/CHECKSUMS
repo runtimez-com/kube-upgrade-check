@@ -1,6 +1,6 @@
 6a9cfecbb02ea04625c52773f06c55d9171da8a8532c7f36bd2cdbd5e8358dcd  k8s-addons/argocd.json
 590bf5d99cf1e17b5dc69668641b63015a70b5157643097d39a9df313f3c741e  k8s-addons/aws-ebs-csi-driver.json
-43121c90099c36ec51e40f1e3ceca255bb84b878cbadc7a6dadfc6d57606008a  k8s-addons/aws-load-balancer-controller.json
+0848b76c81dca2a5b50d3dce8797ed01a76989830624f4ea672e1aa6d673f4be  k8s-addons/aws-load-balancer-controller.json
 d7a622fb05ee937d9ba3f337d9fb8e08c4aad2cd0e49533f0fd9484cc5cdfe57  k8s-addons/aws-vpc-cni.json
 89bce833474dee9940b820691f43669ccae84ff64f2f9373d93d3aaceb403d0d  k8s-addons/cert-manager.json
 ae6b188aeaba79e5f19d2c0c2c2ddf96227cf87c24cf50fbab9d4e72201dbf34  k8s-addons/cilium.json
@@ -84,8 +84,8 @@ b0c66cc4d8168470bd624a1303c2199053ff138f5706f5cbfec50e0e17ab6b28  k8s-rules/aws-
 e25ad6d5ba2cb4e184b7cad2b10ff01053949d5ee6ad9a43ccaf4299e698a718  k8s-rules/aws-load-balancer-controller/3.5.json
 5362d570caa0da9e252c6b1d71d0359f641f24f717b339ceeef05eb2eedd63f6  k8s-rules/aws-load-balancer-controller/3.6.json
 2e0e19b2bc6841d7b83d1f19da127c92f462b364ff8a07bc72a8fffdf9c38e47  k8s-rules/aws-load-balancer-controller/3.7.json
-1152d22ced89fc117799d4cc87d8c514a20e33e3d18834caf9ea8e0279c8a171  k8s-rules/aws-load-balancer-controller/3.8.json
-9acbdf88e74d1146bdfeeb860dc0419d8dc56cccbf5f670bf2a666018cc06ba1  k8s-rules/aws-load-balancer-controller/_excluded.json
+ae9c14e070acd6210ba0548a080dfe39fd26c6c6ce848b0fee9bc76f883e1a27  k8s-rules/aws-load-balancer-controller/3.8.json
+7620070014ead9f07096356f636400c3d98846b7439f1fa3f97bf1e8768b7c16  k8s-rules/aws-load-balancer-controller/_excluded.json
 0e1906ddd5e767bc339b6f5b8c8f4278dcfeacbae9ce5e1e6716c7a9d6f4b409  k8s-rules/aws-vpc-cni/1.10.json
 a5eb653548ef55cfcf9cdf11b2d05d928299de8f7ed2a85e1a9855f795a98b92  k8s-rules/aws-vpc-cni/1.11.json
 9e6b16a53d1c2c28e7ab34373b19b1098b57b87447c8f2a430acf40a573ceb0c  k8s-rules/aws-vpc-cni/1.12.json

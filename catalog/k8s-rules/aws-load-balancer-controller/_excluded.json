@@ -692,17 +692,17 @@
   {
     "version": "3.8",
     "note": "annotations.md › Resource attributes › This mode gates only whether the controller creates the S",
-    "reason": "documentation of the new opt-in QUIC connection ID encryption key delivery (v3.8.0, #5006): it applies only once a Service or TargetGroupConfiguration turns the feature on; nothing changes on upgrade"
+    "reason": "documentation of the new opt-in QUIC connection ID encryption key delivery (v3.8.0, #5006): it applies only once a Service or TargetGroupConfiguration turns the feature on, or a TargetGroupBinding with targetGroupProtocol QUIC / TCP_QUIC is bound to a target group somebody already created with encryption; nothing changes on upgrade for a target group without it"
   },
   {
     "version": "3.8",
     "note": "targetgroupbinding.md › Spec: quicCidEncryptionKeyDelivery › referencing a SecretProviderClass t",
-    "reason": "documentation of the new opt-in QUIC connection ID encryption key delivery (v3.8.0, #5006): it applies only once a Service or TargetGroupConfiguration turns the feature on; nothing changes on upgrade"
+    "reason": "documentation of the new opt-in QUIC connection ID encryption key delivery (v3.8.0, #5006): it applies only once a Service or TargetGroupConfiguration turns the feature on, or a TargetGroupBinding with targetGroupProtocol QUIC / TCP_QUIC is bound to a target group somebody already created with encryption; nothing changes on upgrade for a target group without it"
   },
   {
     "version": "3.8",
     "note": "targetgroupbinding.md › Status: quicCidEncryption › | status.quicCidEncryption.reason | The caus",
-    "reason": "documentation of the new opt-in QUIC connection ID encryption key delivery (v3.8.0, #5006): it applies only once a Service or TargetGroupConfiguration turns the feature on; nothing changes on upgrade"
+    "reason": "documentation of the new opt-in QUIC connection ID encryption key delivery (v3.8.0, #5006): it applies only once a Service or TargetGroupConfiguration turns the feature on, or a TargetGroupBinding with targetGroupProtocol QUIC / TCP_QUIC is bound to a target group somebody already created with encryption; nothing changes on upgrade for a target group without it"
   },
   {
     "version": "3.8",
