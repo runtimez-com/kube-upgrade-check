@@ -787,7 +787,7 @@
  {
   "version": "1.46",
   "note": "Add support for updating node's max attachable volume count by directing Kubelet to",
-  "reason": "on by default (chart / kustomize nodeAllocatableUpdatePeriodSeconds: 10) but inert until kubelet's MutableCSINodeAllocatableCount gate is on (beta, default-on from Kubernetes 1.34); then kubelet refreshes the CSINode attach limit and a pod failing to attach on the limit is marked Failed — its controller recreates it; nothing to change for the driver upgrade"
+  "reason": "on by default (chart / kustomize nodeAllocatableUpdatePeriodSeconds: 10) but inert until kubelet's MutableCSINodeAllocatableCount gate is on (default-on from Kubernetes 1.35); then kubelet refreshes the CSINode attach limit and a pod failing to attach on the limit is marked Failed — its controller recreates it; nothing to change for the driver upgrade"
  },
  {
   "version": "1.46",
@@ -1103,5 +1103,405 @@
   "version": "1.69",
   "note": "Add support for creating and failing over EBS Multi-AZ Volumes via the configurationType",
   "reason": "additive: a new option/feature/metric/StorageClass parameter that nothing breaks by not using (opt-in configurationType: multi-az-1; it needs ec2:GetAwsNetworkPerformanceData and ec2:FailoverVolumes, which docs/install.md@v1.69.0 says the AWS managed policies do not grant yet — reported at PR time by wrs-addon-aws-ebs-csi-driver-storageclass-multi-az-iam)"
+ },
+ {
+  "version": "1.70",
+  "note": "chart 2.70.0: Fix the Helm chart ignoring sidecars.resizer.leaderElection.enabled: false, and allow the",
+  "reason": "chart behaviour change, not a rule yet: from 2.70.0 a leftover sidecars.resizer.leaderElection.enabled: false takes effect (earlier charts rendered it as true). With the default two controller replicas both csi-resizer containers then run without a leader, volumemodifier or not. The volumemodifier case is in rtz-aws-ebs-csi-driver-1.70-volume-modifier-sidecar-needs-acknowledgement; leaseDuration, renewDeadline and retryPeriod are only newly accepted"
+ },
+ {
+  "version": "1.70",
+  "note": "Fix Windows volume operations failing on nodes running csi-proxy v1.3.0 or later.",
+  "reason": "Windows-node behaviour fix/feature; nothing to change (Windows-only, #3138: the mounter now treats a missing path or \"not a mounted folder\" from csi-proxy v1.3.0+ as no device; upgrading fixes those nodes, nothing to change)"
+ },
+ {
+  "version": "1.70",
+  "note": "Poll attachment state more frequently during slow attach and detach operations so the",
+  "reason": "internal code, build or dependency change with no manifest, flag or API surface (cloud.go attachmentBackoff: factor 1.8 x 13 steps -> 1.07 x 70 steps; the total wait stays about 25 minutes, only the DescribeVolumes polling is denser)"
+ },
+ {
+  "version": "1.70",
+  "note": "Scope down container permissions and reduce attack surface.",
+  "reason": "a tightening of the driver's own pods (#3130), in the chart templates and the kustomize base: capabilities drop ALL on the controller containers (ebs-plugin included) and the sidecars, seccomp RuntimeDefault, read-only socket mounts, an explicit Windows runAsUserName on the sidecars, an eks.amazonaws.com/skip-containers annotation so the Pod Identity webhook leaves the sidecars without AWS credentials (ebs-plugin keeps them), and the unused probe-dir volume removed. The shipped containers need nothing that was taken away. Its one breaking part, the removed Helm value node.probeDirVolume, is rtz-aws-ebs-csi-driver-1.70-node-probe-dir-volume-removed. Not in any note: the snapshotter ClusterRole and binding now render only when the snapshot API is served or sidecars.snapshotter.forceEnable is set, the condition the sidecar itself already had"
+ },
+ {
+  "version": "1.17",
+  "note": "chart 2.17.2: All other sidecars have been updated to the latest rebuild (without an associated version",
+  "reason": "internal code, build or dependency change with no manifest, flag or API surface"
+ },
+ {
+  "version": "1.18",
+  "note": "URGENT (chart 2.18.0): The Helm chart now defaults to using specific releases of the EKS-D sidecars, rather than",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it — sidecar images are pinned to a release tag instead of -latest; a value that sets its own tag wins"
+ },
+ {
+  "version": "1.18",
+  "note": "URGENT (chart 2.18.0): The new sidecar tags are",
+  "reason": "the heading of the tag list of the note above"
+ },
+ {
+  "version": "1.19",
+  "note": "chart 2.19.0: Remove CPU limits",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it"
+ },
+ {
+  "version": "1.22",
+  "note": "chart 2.22.0: Default PodDisruptionBudget to policy/v1",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it"
+ },
+ {
+  "version": "1.23",
+  "note": "chart 2.23.0: Additional Node DaemonSets bug fixes",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.24",
+  "note": "chart 2.24.0: Add additionalClusterRoleRules to sidecar chart templates.",
+  "reason": "additive: a new chart value or a relaxed schema, off or unchanged by default"
+ },
+ {
+  "version": "1.24",
+  "note": "chart 2.24.0: Update default API version for PodDisruptionBudget",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it"
+ },
+ {
+  "version": "1.25",
+  "note": "chart 2.25.0: Update default sidecar timeout values",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it"
+ },
+ {
+  "version": "1.25",
+  "note": "chart 2.25.0: Increase default QPS and worker threads of sidecars",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it"
+ },
+ {
+  "version": "1.25",
+  "note": "chart 2.25.0: Node-driver-registrar sidecar fixes",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.25",
+  "note": "chart 2.25.0: Suggest eks.amazonaws.com/role-arn in values.yaml if EKS IAM for SA is used",
+  "reason": "documentation or example change only"
+ },
+ {
+  "version": "1.26",
+  "note": "chart 2.26.0: Add warning about --reuse-values deprecation to NOTES.txt",
+  "reason": "announces rtz-aws-ebs-csi-driver-1.26-helm-reuse-values-unsupported"
+ },
+ {
+  "version": "1.26",
+  "note": "chart 2.26.1: Bump sidecar container versions to fix restart bug in external attacher, provisioner,",
+  "reason": "a bug fix upstream shipped, not a change an operator must make"
+ },
+ {
+  "version": "1.28",
+  "note": "URGENT (chart 2.28.0): This is the last minor version of the EBS CSI Driver Helm chart to support upgrading with",
+  "reason": "the advice of rtz-aws-ebs-csi-driver-1.26-helm-reuse-values-unsupported; an install already past 1.26 is told by rtz-aws-ebs-csi-driver-1.70-node-probe-dir-volume-removed, where --reuse-values fails for certain"
+ },
+ {
+  "version": "1.28",
+  "note": "URGENT (chart 2.28.0): For more information see the deprecation announcement.",
+  "reason": "a link to the --reuse-values announcement"
+ },
+ {
+  "version": "1.28",
+  "note": "chart 2.28.0: Add labels to leases role used by EBS CSI controller",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it"
+ },
+ {
+  "version": "1.28",
+  "note": "chart 2.28.0: Enforce linux and amd64 node affinity for helm tester pod",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it"
+ },
+ {
+  "version": "1.29",
+  "note": "URGENT (chart 2.29.0): The EBS CSI Driver Helm chart no longer supports upgrading with --reuse-values. This chart",
+  "reason": "the advice of rtz-aws-ebs-csi-driver-1.26-helm-reuse-values-unsupported; an install already past 1.26 is told by rtz-aws-ebs-csi-driver-1.70-node-probe-dir-volume-removed, where --reuse-values fails for certain"
+ },
+ {
+  "version": "1.29",
+  "note": "URGENT (chart 2.29.0): For more information see the deprecation announcement.",
+  "reason": "a link to the --reuse-values announcement"
+ },
+ {
+  "version": "1.29",
+  "note": "chart 2.29.1: Remove --reuse-values deprecation warning",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it"
+ },
+ {
+  "version": "1.30",
+  "note": "chart 2.30.0: Update voluemessnapshotcontents/status RBAC",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it"
+ },
+ {
+  "version": "1.31",
+  "note": "chart 2.31.0: Add defaultStorageClass parameter",
+  "reason": "additive: a new chart value or a relaxed schema, off or unchanged by default"
+ },
+ {
+  "version": "1.32",
+  "note": "chart 2.32.0: Add patch permission to PV to external-provisioner role (required by v5 and later)",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it"
+ },
+ {
+  "version": "1.32",
+  "note": "chart 2.32.0: Use release namespace in ClusterRoleBinding subject namespace",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.32",
+  "note": "chart 2.32.0: Add parameter to override node DaemonSet namespace",
+  "reason": "additive: a new chart value or a relaxed schema, off or unchanged by default"
+ },
+ {
+  "version": "1.32",
+  "note": "chart 2.32.0: Set RuntimeDefault as default seccompProfile in securityContext",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it"
+ },
+ {
+  "version": "1.32",
+  "note": "chart 2.32.0: Increase default provisioner, resizer, snapshotter retry-interval-max",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it"
+ },
+ {
+  "version": "1.33",
+  "note": "chart 2.33.0: Add fix for enableLinux node parameter",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.33",
+  "note": "chart 2.33.0: Fix dnsConfig indentation in controller template file",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.34",
+  "note": "chart 2.34.0: fix: sidecars.snapshotter.logLevel not being respect",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.35",
+  "note": "chart 2.35.1: Fix an issue causing the csi-attacher container to get stuck in CrashLoopBackoff on",
+  "reason": "only chart 2.35.0 itself (VolumeAttributesClass gate passed to csi-attacher on a cluster that serves the API); any later chart is fixed, and the hop always goes to the newest release"
+ },
+ {
+  "version": "1.36",
+  "note": "chart 2.36.0: Add recommended autoscalar Tolerations to driver DaemonSet",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it"
+ },
+ {
+  "version": "1.37",
+  "note": "chart 2.37.0: Fix fetching test package version for kubetest in helm-tester",
+  "reason": "upstream test/CI/tooling change; ships nothing to a cluster"
+ },
+ {
+  "version": "1.38",
+  "note": "chart 2.38.1: Fix rendering failrue when node.enableMetrics is set to true",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.38",
+  "note": "chart 2.38.1: Remove duplicate 'enableMetrics' key",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.39",
+  "note": "chart 2.39.1: Fix node.selinux to properly set SELinux-specific mounts as ReadOnly",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.39",
+  "note": "URGENT (chart 2.39.2): Please upgrade from v2.38.1 directly to v2.39.2 to avoid upgrade failures if you are",
+  "reason": "which 2.39.x patch to land on; the hop goes past all of them to the newest release"
+ },
+ {
+  "version": "1.39",
+  "note": "chart 2.39.2: Fix helm regression when a1CompatibilityDaemonSet=true",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.39",
+  "note": "URGENT (chart 2.39.3): Please upgrade from v2.39.2 directly to v2.39.3 to avoid upgrade failures if you are using",
+  "reason": "which 2.39.x patch to land on; the hop goes past all of them to the newest release"
+ },
+ {
+  "version": "1.39",
+  "note": "chart 2.39.3: Fix sub-charting by removing values schema (#2322, @ElijahQuinones",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.40",
+  "note": "chart 2.40.0: The default value for enableWindows has been changed from false to true. This change makes",
+  "reason": "chart behaviour change, not a rule yet: from 2.40.0 the chart also installs the ebs-csi-node-windows DaemonSet unless node.enableWindows is false; it selects Windows nodes, so a cluster without them gets a DaemonSet with no pods"
+ },
+ {
+  "version": "1.40",
+  "note": "chart 2.40.0: Add values.schema.json to validate changes in values.yaml.",
+  "reason": "chart behaviour change, not a rule yet: from 2.40.0 Helm refuses any value the chart does not know (at the top level and under node, controller, sidecars and each sidecar), so a leftover or misspelled key that older charts ignored stops the upgrade with an error naming the key, before anything changes"
+ },
+ {
+  "version": "1.40",
+  "note": "chart 2.40.0: Fix helm regression with values.schema.yaml.",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.40",
+  "note": "chart 2.40.0: global has been added to the values schema, allowing aws-ebs-csi-driver to be used in a",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.40",
+  "note": "chart 2.40.0: Reconcile some differences between helm chart and values.schema.json",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.40",
+  "note": "chart 2.40.0: Fix helm regression with a1CompatibilityDaemonSet=true",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.40",
+  "note": "chart 2.40.1: Fix incorrect properties validation in Helm schema",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.40",
+  "note": "chart 2.40.2: Add enabled flag to schema for sub-charting",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.40",
+  "note": "chart 2.40.3: Fix incorrect schema entry for controller.podDisruptionBudget.unhealthyPodEvictionPolicy",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.41",
+  "note": "chart 2.41.0: Add enabled flag to schema for use in sub-charting",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.41",
+  "note": "chart 2.41.0: Add Prometheus Annotations to the Node Service",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it — annotations on the metrics Service it renders"
+ },
+ {
+  "version": "1.42",
+  "note": "chart 2.42.0: Set internal traffic policy to local for node metric service",
+  "reason": "the chart's own templates only (its RBAC, probes, tuning or tests); upgrading the chart applies it"
+ },
+ {
+  "version": "1.48",
+  "note": "chart 2.48.0: Add support for custom relabelings in ServiceMonitor via",
+  "reason": "additive: a new chart value or a relaxed schema, off or unchanged by default"
+ },
+ {
+  "version": "1.48",
+  "note": "chart 2.48.0: Align node and controller metrics to consistent experience supporting prometheus.io",
+  "reason": "chart behaviour change, not a rule yet: the ServiceMonitor no longer carries release: prometheus by default (controller.serviceMonitor.labels is now {}), so a Prometheus Operator that selects on that label stops scraping the driver until the label is set; with controller.enableMetrics the sidecars' metrics are exposed as well"
+ },
+ {
+  "version": "1.49",
+  "note": "chart 2.49.0: Add containerPort declarations for containers in Helm chart to support metrics discovery",
+  "reason": "additive: a new chart value or a relaxed schema, off or unchanged by default"
+ },
+ {
+  "version": "1.45",
+  "note": "chart 2.45.0: Switch sidecar image repositories from deprecated public.ecr.aws/eks-distro/kubernetes-csi",
+  "reason": "chart behaviour change, not a rule yet: the default csi-* and livenessprobe images move from public.ecr.aws/eks-distro/kubernetes-csi to public.ecr.aws/csi-components and most are renamed (external-provisioner -> csi-provisioner, external-attacher -> csi-attacher, external-resizer -> csi-resizer, node-driver-registrar -> csi-node-driver-registrar), so a registry mirror or an image allow-list needs the new paths AND names"
+ },
+ {
+  "version": "1.45",
+  "note": "chart 2.45.1: Bump csi-sidecars to new eksbuild versions to fix livenessprobe",
+  "reason": "a bug fix upstream shipped, not a change an operator must make"
+ },
+ {
+  "version": "1.46",
+  "note": "chart 2.46.0: Added new Helm parameter: nodeAllocatableUpdatePeriodSeconds. This parameter updates the",
+  "reason": "the chart side of the 1.46 driver note about the node's max attachable volume count: on by default (10 s) on Kubernetes 1.33+, inert until the MutableCSINodeAllocatableCount gate is on (default-on from 1.35)"
+ },
+ {
+  "version": "1.47",
+  "note": "chart 2.47.0: Allow null to be set for nodeAllocatableUpdatePeriodSeconds.type in Helm schema",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.52",
+  "note": "chart 2.52.0: Add Helm parameter node.serviceAccount.disableMutation to disable mutating RBAC",
+  "reason": "additive: a new chart value or a relaxed schema, off or unchanged by default"
+ },
+ {
+  "version": "1.53",
+  "note": "chart 2.53.0: Check for specific ServiceMonitor CRD availability instead of generic",
+  "reason": "chart behaviour change, not a rule yet: the ServiceMonitors render only when monitoring.coreos.com/v1/ServiceMonitor is served; on a cluster nothing changes, but an offline helm template that passes --api-versions monitoring.coreos.com/v1 now renders none and must pass the full kind"
+ },
+ {
+  "version": "1.54",
+  "note": "chart 2.54.1: Fix VAC fallback on 1.33 and before by not explicitly enabling feature gate",
+  "reason": "a chart bug fix; an install that renders today is not changed by it in a way an operator must act on"
+ },
+ {
+  "version": "1.55",
+  "note": "chart 2.55.0: Replaced deprecated node-driver-registrar liveness probe command with /healthz endpoint",
+  "reason": "chart behaviour change, not a rule yet: the default registrar liveness probe becomes httpGet; values that still set sidecars.nodeDriverRegistrar.livenessProbe.exec (any full copy of a 2.25.0-2.54.1 values file) render exec and httpGet together, and the API server rejects the DaemonSet. The 1.70 node-probe-dir-volume-removed remediation says to delete that block"
+ },
+ {
+  "version": "1.55",
+  "note": "chart 2.55.0: Removed all a1compat references in Helm chart",
+  "reason": "the template side of rtz-aws-ebs-csi-driver-1.55-a1-instances-unsupported"
+ },
+ {
+  "version": "1.55",
+  "note": "chart 2.55.1: This release upgrades to the latest CSI sidecar builds to address CVE-2025-61726.",
+  "reason": "security patch release (CVE fixes in the driver or sidecar images); the upgrade itself is the action"
+ },
+ {
+  "version": "1.56",
+  "note": "chart 2.56.0: a bug where the csi-resizer would crash with \"concurrent map writes\" when multiple resize",
+  "reason": "a bug fix upstream shipped, not a change an operator must make"
+ },
+ {
+  "version": "1.56",
+  "note": "chart 2.56.0: Rename health and metrics ports",
+  "reason": "chart behaviour change, not a rule yet: the SIDECAR container ports called metrics and healthz get a name of their own (metrics-prov, metrics-attach, metrics-snap, metrics-resizer, healthz-ndr, …; ebs-plugin keeps metrics and healthz), so a hand-written PodMonitor that selects port metrics stops scraping the sidecars, and values that set sidecars.nodeDriverRegistrar.livenessProbe.httpGet.port: healthz (the 2.55 default) name a port the container no longer has"
+ },
+ {
+  "version": "1.56",
+  "note": "chart 2.56.1: This release upgrades to the latest volume-modifer-for-k8s version to adress",
+  "reason": "security patch release (CVE fixes in the driver or sidecar images); the upgrade itself is the action"
+ },
+ {
+  "version": "1.57",
+  "note": "chart 2.57.0: This release includes a fix for critical CVE-2026-33186 in all containers.",
+  "reason": "security patch release (CVE fixes in the driver or sidecar images); the upgrade itself is the action"
+ },
+ {
+  "version": "1.57",
+  "note": "chart 2.57.0: Reduced default memory for node-driver-registrar and liveness-probe sidecars from",
+  "reason": "chart behaviour change, not a rule yet: node-driver-registrar and livenessprobe stop inheriting node.resources / controller.resources and get their own limit (32Mi on Linux, 150Mi on Windows) unless sidecars.<name>.resources is set"
+ },
+ {
+  "version": "1.65",
+  "note": "URGENT (chart 2.65.0): This release of the Helm chart fixes an issue that allowed injecting arbitrary YAML into",
+  "reason": "chart behaviour change, not a rule yet: a chart security fix that only matters when untrusted parties supply the chart's values; upgrading is the whole action"
+ },
+ {
+  "version": "1.65",
+  "note": "URGENT (chart 2.65.0): We recommend you upgrade immediately if ALL of the following apply to you",
+  "reason": "condition list of the YAML-injection note above"
+ },
+ {
+  "version": "1.65",
+  "note": "URGENT (chart 2.65.0): You install the EBS CSI Driver via Helm on behalf of (potentially malicious) third parties",
+  "reason": "condition list of the YAML-injection note above"
+ },
+ {
+  "version": "1.65",
+  "note": "URGENT (chart 2.65.0): You allow the third party to specify Helm parameters, or otherwise pass untrusted input",
+  "reason": "condition list of the YAML-injection note above"
+ },
+ {
+  "version": "1.65",
+  "note": "URGENT (chart 2.65.0): The third party does not already have full access to the cluster you install the Chart",
+  "reason": "condition list of the YAML-injection note above"
  }
 ]
