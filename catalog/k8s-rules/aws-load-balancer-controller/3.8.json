@@ -1,0 +1,76 @@
+[
+  {
+    "ruleId": "rtz-aws-load-balancer-controller-3.8-gateway-sg-prefixes-drop-open-default",
+    "severity": "HIGH",
+    "title": "v3.8.0 stops adding 0.0.0.0/0 and ::/0 to a Gateway's managed security group when the LoadBalancerConfiguration sets securityGroupPrefixes without sourceRanges",
+    "detection": {
+      "kind": "CODED_CHECK",
+      "objectKind": "LoadBalancerConfiguration",
+      "target": "aws-lbc-gateway-sg-prefixes-without-source-ranges",
+      "reason": "reads each LoadBalancerConfiguration's top-level spec key NAMES (specKeys[], agent 0.4.154+): securityGroupPrefixes set, sourceRanges and securityGroups both unset. Values are not collected, so an empty securityGroupPrefixes list (unaffected) still reads as set and an empty securityGroups list (affected) reads as not managed; each object is judged alone, although the controller merges the GatewayClass-level and Gateway-level configurations field by field; disableSecurityGroup true on an NLB Gateway (no security group at all) is not told from false"
+    },
+    "quote": "Before v3.8, a `LoadBalancerConfiguration` that set `securityGroupPrefixes` without `sourceRanges` produced a managed security group that allowed the prefix lists and `0.0.0.0/0` and `::/0` on each listener port. As of v3.8, the managed security group applies the `0.0.0.0/0` / `::/0` default only when neither `sourceRanges` nor `securityGroupPrefixes` is set, matching the Ingress and Service behavior. After upgrading, a configuration that sets only `securityGroupPrefixes` is restricted to those prefix lists and the `0.0.0.0/0` / `::/0` rules are revoked on reconcile.",
+    "remediation": "Decide per LoadBalancerConfiguration before upgrading. If the load balancer must stay reachable from anywhere as well as from the prefix lists, add sourceRanges: [0.0.0.0/0, ::/0] now — it yields today's rules on 3.7 and keeps them on 3.8. If the prefix lists were meant to be the only sources, nothing breaks: 3.8 revokes the 0.0.0.0/0 and ::/0 rules on the first reconcile (sourceRanges: [] gives the same restriction before the upgrade). The change applies only where the controller manages the security group (no securityGroups), and the GatewayClass-level and Gateway-level configurations are merged field by field, so a sourceRanges or securityGroups on the partner configuration also keeps a row here unaffected.",
+    "verifyCommand": "kubectl get loadbalancerconfigurations.gateway.k8s.aws -A -o json | jq -r '.items[] | select((.spec.securityGroupPrefixes // []) != [] and .spec.sourceRanges == null and (.spec.securityGroups // []) == []) | \"\\(.metadata.namespace)/\\(.metadata.name) securityGroupPrefixes=\\(.spec.securityGroupPrefixes | join(\",\")) disableSecurityGroup=\\(.spec.disableSecurityGroup // false)\"'  # each row loses its 0.0.0.0/0 and ::/0 rules on v3.8.0 unless the partner (GatewayClass or Gateway) configuration sets sourceRanges or securityGroups, or it is an NLB with disableSecurityGroup=true"
+  },
+  {
+    "ruleId": "rtz-aws-load-balancer-controller-3.8-secretproviderclass-rbac-with-secrets-store-csi",
+    "severity": "MEDIUM",
+    "title": "v3.8.0 watches SecretProviderClass objects wherever the Secrets Store CSI driver is installed — a ClusterRole that was not upgraded with the image stops the controller",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "needs two facts the projection does not carry together: the controller's ClusterRole rules (RBAC objects are not collected) and how the controller was upgraded. The hint names the secretproviderclasses.secrets-store.csi.x-k8s.io CRD when it is in the snapshot (the agent caps CRDs by name, so its absence here is not proof); the command settles both"
+    },
+    "quote": "It requires at least one QUIC-enabled port, and `LBCManaged` delivery requires the Secrets Store CSI driver with the AWS provider.",
+    "remediation": "Upgrade with helm upgrade to chart 3.8.0 (rbac.create true, the default) or apply the whole v3_8_0_full.yaml — never the image tag alone. The release notes do not say this; the code does. On a cluster that serves secretproviderclasses.secrets-store.csi.x-k8s.io, v3.8.0 starts a watch on SecretProviderClass at startup, whether or not QUIC connection ID encryption is used. If the controller's ClusterRole lacks list and watch on that resource — an image-only bump, rbac.create=false with a self-managed role, a manifest that patches only the Deployment — the watch never syncs and the controller process exits about two minutes after each start as leader, over and over, so Ingress, Service, Gateway and TargetGroupBinding changes are reconciled only inside those windows. Clusters without the Secrets Store CSI driver are not affected. The v3.8.0 role also adds patch and update on targetgroupbindings/finalizers.",
+    "scope": {
+      "kind": "SPEC_PATH_MATCHES",
+      "objectKind": "CustomResourceDefinition",
+      "target": "group",
+      "value": "^secrets-store\\.csi\\.x-k8s\\.io$",
+      "objectName": "^secretproviderclasses\\.secrets-store\\.csi\\.x-k8s\\.io$"
+    },
+    "verifyCommand": "kubectl get crd secretproviderclasses.secrets-store.csi.x-k8s.io -o name 2>/dev/null; SA=$(kubectl get deploy -A -o json | jq -r '.items[] | select(.spec.template.spec.containers[]?.image? // \"\" | test(\"aws-load-balancer-controller\")) | \"\\(.metadata.namespace):\\(.spec.template.spec.serviceAccountName)\"' | head -1); kubectl auth can-i watch secretproviderclasses.secrets-store.csi.x-k8s.io -A --as=system:serviceaccount:$SA  # when the first line prints the CRD, the answer must be yes before the image moves to v3.8.0; no means the ClusterRole predates v3.8.0"
+  },
+  {
+    "ruleId": "rtz-aws-load-balancer-controller-3.8-iam-secretsmanager-create-secret",
+    "severity": "LOW",
+    "title": "Reference IAM policy gains secretsmanager:CreateSecret on elasticloadbalancing-nlb* — needed only to create a QUIC target group with connection ID encryption",
+    "detection": {
+      "kind": "NOT_DETECTABLE",
+      "reason": "IAM lives in AWS; the hint names the controller Deployment whose role to simulate"
+    },
+    "quote": "This release adds a new Secrets Manager IAM permission (`secretsmanager:CreateSecret`, scoped to `arn:aws:secretsmanager:*:*:secret:elasticloadbalancing-nlb*`) to the IAM policy. This permission is needed for NLB QUIC CID encryption, where the load balancer creates and manages the encryption key. It has been added to the commercial, China, and GovCloud policies.",
+    "remediation": "Add secretsmanager:CreateSecret on arn:aws:secretsmanager:*:*:secret:elasticloadbalancing-nlb* to the controller's IAM policy (the v3.8.0 docs/install/iam_policy.json, or the partition file you use) before turning on QUIC connection ID encryption. CreateTargetGroup with encryption enabled creates the key on the caller's behalf and fails without it; nothing else in v3.8.0 uses the permission, so an upgrade that leaves the feature off is unaffected.",
+    "scope": {
+      "kind": "IMAGE_REPOSITORY_PRESENT",
+      "objectKind": "Deployment",
+      "target": "eks/aws-load-balancer-controller"
+    },
+    "verifyCommand": "SA=$(kubectl get deploy -A -o json | jq -r '.items[] | select(.spec.template.spec.containers[]?.image? // \"\" | test(\"aws-load-balancer-controller\")) | \"\\(.metadata.namespace) \\(.spec.template.spec.serviceAccountName)\"' | head -1); ROLE=$(kubectl get sa -n ${SA% *} ${SA##* } -o jsonpath='{.metadata.annotations.eks\\.amazonaws\\.com/role-arn}'); aws iam simulate-principal-policy --policy-source-arn \"$ROLE\" --action-names secretsmanager:CreateSecret --resource-arns arn:aws:secretsmanager:us-east-1:111122223333:secret:elasticloadbalancing-nlb-probe --query 'EvaluationResults[].[EvalActionName,EvalDecision]' --output text  # every row must read allowed; implicitDeny means the controller's IAM policy predates this release (Pod Identity: read the association's role with aws eks list-pod-identity-associations --cluster-name ... --namespace ... --service-account ...)",
+    "coversNotes": [
+      "IAM policy: new action — \"secretsmanager:CreateSecret\""
+    ]
+  },
+  {
+    "ruleId": "rtz-aws-load-balancer-controller-3.8-apply-latest-crds-3-8",
+    "severity": "LOW",
+    "title": "v3.8.0 updates the AWS-vended CRDs (TargetGroupBinding and TargetGroupConfiguration QUIC connection ID encryption fields) — apply them by hand under Helm (Gateway API stays at v1.6.0)",
+    "detection": {
+      "kind": "SPEC_PATH_NONE_MATCHES",
+      "objectKind": "CustomResourceDefinition",
+      "objectName": "^(targetgroupbindings\\.elbv2\\.k8s\\.aws)$",
+      "target": "crdSpecFields[]",
+      "value": "^(quicCidEncryptionKeyDelivery)$",
+      "reason": "reads the installed CRD's top-level spec field names (crdSpecFields[], agent 0.4.154+); TargetGroupBinding quicCidEncryptionKeyDelivery is v3.8.0's top-level addition; the TargetGroupConfiguration additions are nested and not visible here — an older agent writes no field list, which reads not projected, never clean"
+    },
+    "quote": "This release updates both CRDs. Apply the latest AWS-vended CRD definitions.",
+    "remediation": "Run kubectl apply -k \"github.com/aws/eks-charts/stable/aws-load-balancer-controller/crds?ref=master\" and config/crd/gateway/gateway-crds.yaml before upgrading when installed with helm (Helm never upgrades CRDs). Nothing that worked on 3.7 breaks on the old CRDs. QUIC connection ID encryption does: the old TargetGroupBinding schema has no status.quicCidEncryption, so the key ARN the controller writes there is dropped, the controller never creates the SecretProviderClass it derives from that status, and pods that opted in with aws-load-balancer-quic-cid-encryption-enabled-containers get a CSI volume that cannot mount. On the old gateway CRDs a TargetGroupConfiguration's quicCidEncryption and quicCidEncryptionKeyDelivery are refused under strict field validation (kubectl 1.27+ by default) and pruned otherwise.",
+    "verifyCommand": "kubectl get crd targetgroupbindings.elbv2.k8s.aws -o json | jq -r '[.spec.versions[] | select(.served) | .name] as $v | (.spec.versions[] | select(.storage) | .schema.openAPIV3Schema.properties.spec.properties // {} | keys) as $k | \"served=\\($v | join(\",\")) spec fields=\\($k | join(\",\"))\"'  # the installed CRD schema; quicCidEncryptionKeyDelivery absent from the field list means the CRDs were not re-applied for this release",
+    "coversNotes": [
+      "v3.8.0: There is no Gateway API graduation in this release -- the controller remains built again",
+      "v3.8.0: kubectl apply -k \"github.com/aws/eks-charts/stable/aws-load-balancer-controller/crds?ref",
+      "v3.8.0: kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/aws-load-balancer-con"
+    ]
+  }
+]

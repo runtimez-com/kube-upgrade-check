@@ -795,3 +795,45 @@ func TestProjection7IstioCountsNeverCarryTheValues(t *testing.T) {
 		t.Fatal("helmOwnership is for Istio CRDs only")
 	}
 }
+
+// The AWS LBC 3.8 security-group rule reads which spec fields are set, never what they hold.
+func TestProjectAwsLbcLoadBalancerConfigurationSpecKeys(t *testing.T) {
+	raw := map[string]any{"spec": map[string]any{
+		"sourceRanges":          []any{"203.0.113.0/24"},
+		"scheme":                "internet-facing",
+		"securityGroupPrefixes": []any{"pl-0123456789abcdef0"},
+		"tags":                  map[string]any{"owner": "billing-team"},
+	}}
+	// With the caller's raw keys kept (a nil projection keeps the whole spec) and without: the
+	// values never reach the row either way.
+	for name, projection := range map[string]*Projection{"whole spec": nil, "no key": {Keep: []string{}},
+		"a named key": {Keep: []string{"sourceRanges"}}} {
+		spec := projectSpec("LoadBalancerConfiguration", obj("LoadBalancerConfiguration", "edge", "pub", raw), projection)
+		if got := strings.Join(toStrings(leaves(t, spec, "specKeys")), ","); got != "scheme,securityGroupPrefixes,sourceRanges,tags" {
+			t.Errorf("%s: specKeys = %s", name, got)
+		}
+		b, _ := json.Marshal(spec)
+		for _, value := range []string{"203.0.113.0/24", "internet-facing", "pl-0123456789abcdef0", "billing-team"} {
+			if strings.Contains(string(b), value) {
+				t.Errorf("%s: a value leaked into the projection: %s in %s", name, value, b)
+			}
+		}
+	}
+
+	// Always written: an empty or missing spec is "nothing set", not "not projected".
+	for name, body := range map[string]map[string]any{"empty spec": {"spec": map[string]any{}}, "no spec": {}} {
+		spec := projectSpec("LoadBalancerConfiguration", obj("LoadBalancerConfiguration", "edge", "none", body), nil)
+		if b, _ := json.Marshal(spec); string(b) != `{"specKeys":[]}` {
+			t.Errorf("%s: %s", name, b)
+		}
+	}
+
+	many := map[string]any{}
+	for i := 0; i < maxAwsLbcSpecKeys+5; i++ {
+		many[fmt.Sprintf("field%02d", i)] = "x"
+	}
+	spec := projectSpec("LoadBalancerConfiguration", obj("LoadBalancerConfiguration", "edge", "many", map[string]any{"spec": many}), nil)
+	if got := len(leaves(t, spec, "specKeys")); got != maxAwsLbcSpecKeys {
+		t.Errorf("specKeys must be capped at %d, got %d", maxAwsLbcSpecKeys, got)
+	}
+}

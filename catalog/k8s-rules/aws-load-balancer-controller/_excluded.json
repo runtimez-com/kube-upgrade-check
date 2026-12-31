@@ -680,6 +680,36 @@
     "reason": "documentation line new on this branch that describes a feature or its options (additive); no object changes meaning on the upgrade"
   },
   {
+    "version": "3.8",
+    "note": "v3.8.0 (Gateway): fix(gateway): include required CRD group/version in missing CRD logs #4987",
+    "reason": "log wording only (#4987, pkg/gateway/crddetect: a missing kind is logged as group/version Kind); no gate or object changes meaning"
+  },
+  {
+    "version": "3.8",
+    "note": "subnet_discovery.md › Subnet Auto-Discovery › You can bypass auto-discovery and explicitly selec",
+    "reason": "docs-only pointer to the existing subnet annotations (#4978, a378a7504 touches only docs/deploy/subnet_discovery.md); IngressClassParams spec.subnets overriding the Ingress annotation is the 2.5 ingressclassparams rule"
+  },
+  {
+    "version": "3.8",
+    "note": "annotations.md › Resource attributes › This mode gates only whether the controller creates the S",
+    "reason": "documentation of the new opt-in QUIC connection ID encryption key delivery (v3.8.0, #5006): it applies only once a Service or TargetGroupConfiguration turns the feature on; nothing changes on upgrade"
+  },
+  {
+    "version": "3.8",
+    "note": "targetgroupbinding.md › Spec: quicCidEncryptionKeyDelivery › referencing a SecretProviderClass t",
+    "reason": "documentation of the new opt-in QUIC connection ID encryption key delivery (v3.8.0, #5006): it applies only once a Service or TargetGroupConfiguration turns the feature on; nothing changes on upgrade"
+  },
+  {
+    "version": "3.8",
+    "note": "targetgroupbinding.md › Status: quicCidEncryption › | status.quicCidEncryption.reason | The caus",
+    "reason": "documentation of the new opt-in QUIC connection ID encryption key delivery (v3.8.0, #5006): it applies only once a Service or TargetGroupConfiguration turns the feature on; nothing changes on upgrade"
+  },
+  {
+    "version": "3.8",
+    "note": "admission webhook added: quiccidmount.elbv2.k8s.aws (failurePolicy Ignore) — name: quiccidmount.elbv2.k8s.aws",
+    "reason": "opt-in pod mutator for QUIC connection ID key mounts: failurePolicy Ignore, by default only namespaces labelled elbv2.k8s.aws/quic-server-id-inject=enabled, and it acts only on a pod carrying aws-load-balancer-quic-cid-encryption-enabled-containers (pkg/inject/quic/quic_cid_key_mount_injector.go Mutate, every other case skips); nothing changes for existing pods"
+  },
+  {
     "version": "2.15",
     "note": "cert-manager.md › Certificate Renewal › Valid for 5 years by default",
     "reason": "documentation of an existing default / precedence rule / limitation restated or reworded on this branch; it describes how a feature behaves, not a change an upgrade introduces (the version-specific lines are rules)"
