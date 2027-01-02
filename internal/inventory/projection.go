@@ -100,6 +100,9 @@ var projectors = map[string]projector{
 	// StorageClass has no spec: provisioner and the binding fields are top-level. Same four keys
 	// the agent's ResourceMapper writes (parameters are not collected by either).
 	"StorageClass": projectStorageClass,
+
+	// AWS Load Balancer Controller Gateway API configuration: key names only.
+	"LoadBalancerConfiguration": projectAwsLbcLoadBalancerConfiguration,
 }
 
 // statusProjectors derive the status a rule reads, for kinds whose raw status is not the shape
@@ -310,6 +313,20 @@ func projectStorageClass(obj map[string]any, base map[string]any) map[string]any
 		}
 	}
 	return out
+}
+
+// maxAwsLbcSpecKeys is the agent's MAX_AWS_LBC_KEYS.
+const maxAwsLbcSpecKeys = 64
+
+// projectAwsLbcLoadBalancerConfiguration mirrors the specKeys the agent writes on a gateway.k8s.aws
+// row: which top-level spec fields are set, never what they hold (security groups, source ranges,
+// subnets). Written on every row, so a rule can tell "not set" from "not projected".
+func projectAwsLbcLoadBalancerConfiguration(obj map[string]any, _ map[string]any) map[string]any {
+	keys := sortedKeys(mapAt(obj, "spec"))
+	if len(keys) > maxAwsLbcSpecKeys {
+		keys = keys[:maxAwsLbcSpecKeys]
+	}
+	return map[string]any{"specKeys": toAny(keys)}
 }
 
 // projectContainers keeps name, image, command and args. sidecarsOnly keeps only the native

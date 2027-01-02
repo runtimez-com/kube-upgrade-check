@@ -147,6 +147,8 @@ var CodedCheckIDs = map[string]bool{
 	"istio-inferencepool-endpointpicker-port": true,
 	// ExternalDNS 0.24 DNSEndpoint admission schema (eval/generated/externaldns.go).
 	"external-dns-dnsendpoint-0.24-schema": true,
+	// AWS Load Balancer Controller 3.8 managed security group default.
+	"aws-lbc-gateway-sg-prefixes-without-source-ranges": true,
 	// Istio rules phase 4a: object and cross-object checks (eval/generated/istio_join.go).
 	"istio-tlsroute-hostname-narrower-listener":              true,
 	"istio-httproute-cors-filter":                            true,

@@ -1,11 +1,23 @@
 package generated
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	fakediscovery "k8s.io/client-go/discovery/fake"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+	clienttesting "k8s.io/client-go/testing"
+
 	"github.com/runtimez-com/kube-upgrade-check/internal/catalog"
+	"github.com/runtimez-com/kube-upgrade-check/internal/cluster"
 	"github.com/runtimez-com/kube-upgrade-check/internal/eval/addons"
 	"github.com/runtimez-com/kube-upgrade-check/internal/inventory"
 )
@@ -481,4 +493,162 @@ func TestIstioPhase3CodedChecks(t *testing.T) {
 	if got := istioInferencePoolPort(map[string]any{}); got != nil {
 		t.Errorf("unprojected: %#v", got)
 	}
+}
+
+const awsLbcSGPrefixesID = "aws-lbc-gateway-sg-prefixes-without-source-ranges"
+
+func specKeysRow(keys ...string) map[string]any {
+	list := []any{}
+	for _, k := range keys {
+		list = append(list, k)
+	}
+	return map[string]any{"specKeys": list}
+}
+
+func TestAwsLbcSGPrefixesWithoutSourceRanges(t *testing.T) {
+	const why = "securityGroupPrefixes without sourceRanges: the managed security group loses 0.0.0.0/0 and ::/0 on 3.8"
+	filler := func(n int) []string {
+		keys := []string{"securityGroupPrefixes"}
+		for i := 1; i < n; i++ {
+			keys = append(keys, fmt.Sprintf("field%02d", i))
+		}
+		return keys
+	}
+	cases := []struct {
+		name string
+		spec map[string]any
+		want []string // nil = unjudged
+	}{
+		{"prefixes alone", specKeysRow("scheme", "securityGroupPrefixes"), []string{why}},
+		{"disableSecurityGroup is named, its value is unknown", specKeysRow("disableSecurityGroup", "securityGroupPrefixes"),
+			[]string{why + " (disableSecurityGroup is set — when true on an NLB Gateway there is no security group and nothing changes)"}},
+		{"with sourceRanges", specKeysRow("scheme", "securityGroupPrefixes", "sourceRanges"), []string{}},
+		{"with securityGroups", specKeysRow("scheme", "securityGroupPrefixes", "securityGroups"), []string{}},
+		{"no prefixes", specKeysRow("scheme"), []string{}},
+		{"nothing set", specKeysRow(), []string{}},
+		{"row without specKeys is unjudged", map[string]any{}, nil},
+		{"no spec at all is unjudged", nil, nil},
+		{"one key below the cap is judged", specKeysRow(filler(63)...), []string{why}},
+		{"a list at the cap may be cut", specKeysRow(filler(64)...), nil},
+	}
+	for _, tc := range cases {
+		got := awsLbcSGPrefixesWithoutSourceRanges(tc.spec)
+		if (got == nil) != (tc.want == nil) || strings.Join(got, "|") != strings.Join(tc.want, "|") {
+			t.Errorf("%s: got %#v, want %#v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func loadBalancerConfiguration(namespace, name string, spec map[string]any) *unstructured.Unstructured {
+	return &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "gateway.k8s.aws/v1beta1", "kind": "LoadBalancerConfiguration",
+		"metadata": map[string]any{"namespace": namespace, "name": name}, "spec": spec,
+	}}
+}
+
+// lbcCluster serves gateway.k8s.aws LoadBalancerConfiguration and nothing else.
+func lbcCluster(objects ...runtime.Object) (*cluster.Client, *dynamicfake.FakeDynamicClient) {
+	gvr := schema.GroupVersionResource{Group: "gateway.k8s.aws", Version: "v1beta1", Resource: "loadbalancerconfigurations"}
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{gvr: "LoadBalancerConfigurationList"}, objects...)
+	return &cluster.Client{Dynamic: dyn, Discovery: &fakediscovery.FakeDiscovery{Fake: &clienttesting.Fake{
+		Resources: []*metav1.APIResourceList{{GroupVersion: gvr.GroupVersion().String(), APIResources: []metav1.APIResource{
+			{Name: gvr.Resource, Kind: "LoadBalancerConfiguration", Namespaced: true, Verbs: []string{"list"}}}}}}}}, dyn
+}
+
+// The SHIPPED 3.8 rule over the path a scan takes: Wants, computed from the whole catalog, asks for
+// the kind, the collector lists and projects it, and Analyze names the affected objects only.
+func TestShippedAwsLbcSGPrefixesRuleOnProjectedRows(t *testing.T) {
+	c, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shipped []catalog.GeneratedRule
+	for _, r := range c.GeneratedRules {
+		if r.Detection.Kind == catalog.DetectCodedCheck && r.Detection.Target == awsLbcSGPrefixesID {
+			shipped = append(shipped, r)
+		}
+	}
+	if len(shipped) != 1 || shipped[0].SourceID != "aws-load-balancer-controller" || shipped[0].AppliesAtVersion != "3.8" {
+		t.Fatalf("want the one LBC 3.8 coded rule, got %+v", shipped)
+	}
+	hops := lbcHop("3.7.1", "3.8.0")
+	wants := Wants(c, "1.35", "1.36", hops)
+	if _, ok := wants["LoadBalancerConfiguration"]; !ok {
+		t.Fatal("Wants must ask for LoadBalancerConfiguration")
+	}
+	scan := func(client *cluster.Client) *inventory.Inventory {
+		in := inv()
+		inventory.CollectRuleObjects(context.Background(), client, in, wants)
+		return in
+	}
+	prefixes := []any{"pl-0123456789abcdef0"}
+	clean := []runtime.Object{
+		// sourceRanges: [] is the vendor's own workaround: the key is set, so nothing changes
+		loadBalancerConfiguration("edge", "ranges", map[string]any{"securityGroupPrefixes": prefixes, "sourceRanges": []any{}}),
+		loadBalancerConfiguration("edge", "sgs", map[string]any{"securityGroupPrefixes": prefixes, "securityGroups": []any{"sg-1"}}),
+		// key names are all the projection has: an empty securityGroups list reads as set, as the rule's reason states
+		loadBalancerConfiguration("edge", "empty-sgs", map[string]any{"securityGroupPrefixes": prefixes, "securityGroups": []any{}}),
+		loadBalancerConfiguration("edge", "plain", map[string]any{"scheme": "internal"}),
+		loadBalancerConfiguration("edge", "none", map[string]any{}),
+	}
+
+	// Every affected object is named with its namespace; an empty prefix list reads as set.
+	client, _ := lbcCluster(append([]runtime.Object{
+		loadBalancerConfiguration("edge", "pub", map[string]any{"scheme": "internet-facing", "securityGroupPrefixes": prefixes}),
+		loadBalancerConfiguration("other", "pub", map[string]any{"securityGroupPrefixes": prefixes}),
+		loadBalancerConfiguration("other", "empty-prefixes", map[string]any{"securityGroupPrefixes": []any{}}),
+	}, clean...)...)
+	findings, coverage := Analyze(scan(client), nil, "1.35", "1.36", cat(shipped...), hops)
+	f := byRule(findings, shipped[0].RuleID)
+	if f == nil || len(findings) != 1 || len(coverage) != 0 {
+		t.Fatalf("want one finding and no gap: findings=%+v coverage=%+v", findings, coverage)
+	}
+	named := map[string]bool{}
+	for _, r := range f.AffectedResources {
+		named[r] = true
+	}
+	if len(f.AffectedResources) != 3 || !named["edge/pub"] || !named["other/pub"] || !named["other/empty-prefixes"] {
+		t.Errorf("affected = %v", f.AffectedResources)
+	}
+	if evidence := strings.Join(f.Evidence, " "); !strings.Contains(evidence, "securityGroupPrefixes without sourceRanges") ||
+		strings.Contains(evidence, "pl-0123456789abcdef0") {
+		t.Errorf("evidence must say what is wrong and carry no value: %s", evidence)
+	}
+
+	client, _ = lbcCluster(clean...)
+	findings, coverage = Analyze(scan(client), nil, "1.35", "1.36", cat(shipped...), hops)
+	if len(findings) != 0 || len(coverage) != 0 {
+		t.Errorf("the clean set must clear: findings=%+v coverage=%+v", findings, coverage)
+	}
+
+	// Never clean when it cannot judge.
+	declined := func(name string, in *inventory.Inventory, reason string) {
+		t.Helper()
+		findings, coverage := Analyze(in, nil, "1.35", "1.36", cat(shipped...), hops)
+		if len(findings) != 0 || len(coverage) != 1 || !strings.Contains(coverage[0].Reason, reason) {
+			t.Errorf("%s: want a decline saying %q, got findings=%+v coverage=%+v", name, reason, findings, coverage)
+		}
+	}
+	declined("kind not collected", inv(), "not collected")
+
+	client, dyn := lbcCluster()
+	dyn.PrependReactor("list", "loadbalancerconfigurations", func(clienttesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("etcd timeout")
+	})
+	declined("the list failed", scan(client), "etcd timeout")
+
+	in := inv()
+	in.CRs["LoadBalancerConfiguration"] = []inventory.CustomResource{
+		{Kind: "LoadBalancerConfiguration", Namespace: "edge", Name: "plain", Spec: specKeysRow("scheme")},
+		{Kind: "LoadBalancerConfiguration", Namespace: "edge", Name: "unread", Spec: map[string]any{}},
+	}
+	declined("a row without specKeys", in, "1 of 2 LoadBalancerConfiguration lack the fields")
+
+	wide := map[string]any{}
+	for i := 0; i < 70; i++ {
+		wide[fmt.Sprintf("field%02d", i)] = "x"
+	}
+	client, _ = lbcCluster(loadBalancerConfiguration("edge", "wide", wide))
+	declined("a key list at the cap", scan(client), "1 of 1 LoadBalancerConfiguration lack the fields")
 }

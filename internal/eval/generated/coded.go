@@ -187,6 +187,8 @@ var codedChecks = map[string]func(spec map[string]any, labels map[string]string)
 	"istio-envoyfilter-listener-filter-merge": onSpec(istioListenerFilterMerge),
 	"istio-inferencepool-endpointpicker-port": onSpec(istioInferencePoolPort),
 	"external-dns-dnsendpoint-0.24-schema":    onSpec(externalDNSEndpointSchema024),
+
+	"aws-lbc-gateway-sg-prefixes-without-source-ranges": onSpec(awsLbcSGPrefixesWithoutSourceRanges),
 }
 
 // istioAgentListCap is the agent's cap on subsets, ServiceEntry ports and EnvoyFilter patches: a list at it with no
@@ -429,6 +431,35 @@ func istioCacertsIncomplete(spec map[string]any) []string {
 		return []string{}
 	}
 	return []string{"missing " + strings.Join(missing, ", ")}
+}
+
+// awsLbcSpecKeysCap is the cap on a gateway.k8s.aws row's specKeys, in the agent and in
+// inventory.projectAwsLbcLoadBalancerConfiguration: a list at it may be cut, so it proves no absence.
+const awsLbcSpecKeysCap = 64
+
+// awsLbcSGPrefixesWithoutSourceRanges: AWS Load Balancer Controller 3.8 gives a Gateway's managed
+// security group 0.0.0.0/0 and ::/0 only when neither sourceRanges nor securityGroupPrefixes is set,
+// so a LoadBalancerConfiguration naming prefix lists alone loses them on upgrade. Reads the
+// top-level spec key NAMES only. Mirrors CodedChecks.sgPrefixesWithoutSourceRanges.
+func awsLbcSGPrefixesWithoutSourceRanges(spec map[string]any) []string {
+	raw, ok := spec["specKeys"].([]any)
+	if !ok || len(raw) >= awsLbcSpecKeysCap {
+		return nil
+	}
+	keys := map[string]bool{}
+	for _, k := range raw {
+		if s, ok := k.(string); ok {
+			keys[s] = true
+		}
+	}
+	if !keys["securityGroupPrefixes"] || keys["sourceRanges"] || keys["securityGroups"] {
+		return []string{}
+	}
+	why := "securityGroupPrefixes without sourceRanges: the managed security group loses 0.0.0.0/0 and ::/0 on 3.8"
+	if keys["disableSecurityGroup"] {
+		why += " (disableSecurityGroup is set — when true on an NLB Gateway there is no security group and nothing changes)"
+	}
+	return []string{why}
 }
 
 // onSpec adapts a check that reads only the projected spec.
